@@ -29,10 +29,12 @@ jobs:
         run: pnpm exec tsc -b
       - name: Unit tests
         run: pnpm test
-      # >>> E2E STEP GOES HERE (added later by the e2e worker) <<<
-      # - name: E2E tests
       - name: Build
         run: pnpm build
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - name: E2E tests
+        run: pnpm e2e
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
