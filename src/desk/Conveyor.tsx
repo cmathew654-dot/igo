@@ -1,8 +1,9 @@
 import type { CaseId } from '../types'
 import { usd } from '../format'
-import { Fragment } from 'react'
+import { Fragment, type CSSProperties } from 'react'
 import { fmtMultiple, tokenParts, type ConveyorBlock, type Telemetry } from './model'
 import './desk.css'
+import './conveyor.css'
 
 const MIN_PX = 124
 const MAX_PX = 172
@@ -17,6 +18,7 @@ const TONE_WORD = { danger: 'Hold', warn: 'Review', ok: 'Clear' } as const
 
 function Block({ b, onSelect }: { b: ConveyorBlock; onSelect: (id: CaseId) => void }) {
   const px = sizeOf(b.amount_usd)
+  const fill = b.gates_total ? b.gates_cleared / b.gates_total : 1
   return (
     <button
       type="button"
@@ -25,9 +27,11 @@ function Block({ b, onSelect }: { b: ConveyorBlock; onSelect: (id: CaseId) => vo
       data-side={b.side}
       data-tone={b.tone}
       aria-pressed={b.active}
-      style={{ width: px, minHeight: px }}
+      aria-label={`Case ${b.index}: ${b.title}, ${usd(b.amount_usd)}, ${b.desk}, ${b.gates_cleared} of ${b.gates_total} gates cleared`}
+      style={{ width: px, minHeight: px, '--fill': fill } as CSSProperties}
       onClick={() => onSelect(b.case_id)} // a native button: Enter and Space both click
     >
+      <span className="desk-block-fill" aria-hidden="true" />
       <span className="desk-block-top">
         <span className="desk-block-idx">{String(b.index).padStart(2, '0')}</span>
         <span className="desk-block-tone">{TONE_WORD[b.tone]}</span>
@@ -36,11 +40,31 @@ function Block({ b, onSelect }: { b: ConveyorBlock; onSelect: (id: CaseId) => vo
       {b.multiple !== null && <span className="desk-block-mult">{fmtMultiple(b.multiple)} median</span>}
       <span className="desk-block-desk">{tokenParts(b.desk).map((p, i) => <Fragment key={i}>{i > 0 && <wbr />}{p}</Fragment>)}</span>
       <span className="desk-block-title">{b.title}</span>
+      <span className="desk-block-gates">
+        gates {b.gates_cleared}/{b.gates_total}
+      </span>
     </button>
   )
 }
 
-export function Conveyor(props: { blocks: ConveyorBlock[]; telemetry: Telemetry; onSelect: (id: CaseId) => void }) {
+/** The structuring view's split wires as small blocks queued behind their case. Display only. */
+function Splits({ b }: { b: ConveyorBlock }) {
+  const s = b.splits!
+  return (
+    <span className="desk-splits" aria-label={`${s.count} split wires of ${usd(s.each_usd)} within ${s.window_bd} business days`}>
+      {Array.from({ length: s.count }, (_, i) => (
+        <span key={i} className="desk-split-block" data-flagged={s.flagged} style={{ height: 40 + i * 6 }}>
+          <span>{usd(s.each_usd)}</span>
+          <span className="desk-split-n">
+            {i + 1}/{s.count}
+          </span>
+        </span>
+      ))}
+    </span>
+  )
+}
+
+export function Conveyor(props: { blocks: ConveyorBlock[]; telemetry: Telemetry; head: string | null; onSelect: (id: CaseId) => void }) {
   const pending = props.blocks.filter((b) => b.side === 'pending')
   const cleared = props.blocks.filter((b) => b.side === 'cleared')
   const t = props.telemetry
@@ -50,41 +74,65 @@ export function Conveyor(props: { blocks: ConveyorBlock[]; telemetry: Telemetry;
         <div className="desk-lane desk-lane-pending" aria-label={`Pending, ${pending.length}`}>
           <span className="desk-lane-label">Pending · {pending.length}</span>
           <div className="desk-lane-row">
-            {pending.map((b) => <Block key={b.case_id} b={b} onSelect={props.onSelect} />)}
+            {pending.map((b) => (
+              <Fragment key={b.case_id}>
+                {b.splits && <Splits b={b} />}
+                <Block b={b} onSelect={props.onSelect} />
+              </Fragment>
+            ))}
           </div>
         </div>
-        <div className="desk-cutoff" aria-hidden="true" />
+        <div className="desk-cutoff" aria-hidden="true">
+          <span>Release cutoff</span>
+        </div>
         <div className="desk-lane desk-lane-cleared" aria-label={`Cleared, ${cleared.length}`}>
           <span className="desk-lane-label">Cleared · {cleared.length}</span>
           <div className="desk-lane-row">
-            {cleared.length ? cleared.map((b) => <Block key={b.case_id} b={b} onSelect={props.onSelect} />) : <span className="desk-lane-empty">None released</span>}
+            {cleared.map((b) => <Block key={b.case_id} b={b} onSelect={props.onSelect} />)}
+            {!cleared.length && (
+              <span className="desk-ghost">
+                <span>Next release lands here</span>
+              </span>
+            )}
           </div>
         </div>
       </div>
       <dl className="desk-telemetry" data-testid="telemetry">
         <div>
           <dt>Blocking gates</dt>
-          <dd data-tone={t.blocking_gates ? 'danger' : 'ok'}>{t.blocking_gates}</dd>
-        </div>
-        <div>
-          <dt>Rolling 5 bd aggregate</dt>
-          <dd>{usd(t.rolling_5bd_aggregate_usd)}</dd>
-        </div>
-        <div>
-          <dt>Identity signal</dt>
-          <dd className="desk-mono" data-tone={t.signal_status === 'TIMEOUT' || t.signal_status === 'UNAVAILABLE' ? 'danger' : undefined}>
-            {t.signal_status}
-            {t.latency_ms !== null && ` · ${t.latency_ms} ms`}
+          <dd className="desk-tm-num" data-tone={t.blocking_gates ? 'danger' : 'ok'}>
+            <span className="desk-tm-dot" aria-hidden="true" />
+            {t.blocking_gates}
           </dd>
         </div>
         <div>
+          <dt>Rolling 5 bd aggregate</dt>
+          <dd className="desk-tm-num" data-tone={t.rolling_5bd_aggregate_usd >= 50_000 ? 'warn' : undefined}>
+            <span className="desk-tm-dot" aria-hidden="true" />
+            {usd(t.rolling_5bd_aggregate_usd)}
+          </dd>
+        </div>
+        <div>
+          <dt>Identity signal</dt>
+          <dd data-tone={t.signal_status === 'TIMEOUT' || t.signal_status === 'UNAVAILABLE' ? 'danger' : t.signal_status === 'PENDING' ? 'warn' : 'ok'}>
+            <span className="desk-tm-dot" aria-hidden="true" />
+            <span className="desk-tm-num">{t.signal_status}</span>
+            {t.latency_ms !== null && <span className="desk-tm-unit">{t.latency_ms} ms</span>}
+          </dd>
+        </div>
+        <div className="desk-tm-wide">
           <dt>Next binding deadline</dt>
-          <dd>{t.next_deadline}</dd>
+          <dd data-tone={t.next_deadline === 'None' ? undefined : 'danger'}>
+            <span className="desk-tm-dot" aria-hidden="true" />
+            <span className="desk-tm-text">{t.next_deadline}</span>
+          </dd>
         </div>
         <div>
           <dt>Ledger chain</dt>
-          <dd className="desk-mono" data-tone={t.chain_valid ? 'ok' : 'danger'}>
-            {t.chain_valid ? 'VALID' : `BROKEN${t.broken_seq !== null ? ` @ seq ${t.broken_seq}` : ''}`}
+          <dd data-tone={t.chain_valid ? 'ok' : 'danger'}>
+            <span className="desk-tm-dot" aria-hidden="true" />
+            <span className="desk-tm-num">{t.chain_valid ? 'VALID' : `BROKEN${t.broken_seq !== null ? ` @ seq ${t.broken_seq}` : ''}`}</span>
+            {t.chain_valid && props.head && <span className="desk-tm-unit desk-mono">{props.head.slice(0, 8)}</span>}
           </dd>
         </div>
       </dl>

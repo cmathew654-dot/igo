@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import type { AdapterMode, CaseId, CaseState, Regime, StampedAction } from '../types'
+import type { AdapterMode, CaseId, CaseState, Regime, ReviewerAction, StampedAction } from '../types'
 import { CASES } from '../fixtures/cases'
 import { mockAdapter } from '../signal/mockAdapter'
 import { initialState, reducer } from '../state/reducer'
 import { derive } from '../ui/view'
-import { buildConveyor, buildFlowGraph, buildMatrix, buildTelemetry, checkSteps, type MatrixCell } from './model'
+import { buildConveyor, buildFlowGraph, buildMatrix, buildTelemetry, checkSteps, suggestRationale, type MatrixCell } from './model'
 
 const run = (s: CaseState, ...a: StampedAction[]) => a.reduce(reducer, s)
 const R = 'Reviewed against the case file.'
@@ -118,12 +118,40 @@ describe('buildMatrix', () => {
 
   it('Suppress TC needs a typed rationale; an ops analyst is refused by role', async () => {
     const s = run(await withSignal('C01'), { type: 'SET_ROLE', role: 'REGISTERED_PRINCIPAL_24' }, { type: 'PLACE_HOLD', rationale: R })
-    const sup = cells(s).finra2165_notify_tc.actions.find((a) => a.typedRationale)!
+    const sup = cells(s).finra2165_notify_tc.actions.find((a) => a.label === 'Suppress TC')!
     const r = checkSteps(s, sup.steps.map((x) => ({ ...x, rationale: 'too short' })))
     expect(r.ok === false && r.reason).toBe('RATIONALE_TOO_SHORT')
     const ops = run(s, { type: 'SET_ROLE', role: 'OPS_ANALYST' })
-    const r2 = checkSteps(ops, cells(ops).finra2165_notify_tc.actions.find((a) => a.typedRationale)!.steps.map((x) => ({ ...x, rationale: 'x'.repeat(30) })))
+    const r2 = checkSteps(ops, cells(ops).finra2165_notify_tc.actions.find((a) => a.label === 'Suppress TC')!.steps.map((x) => ({ ...x, rationale: 'x'.repeat(30) })))
     expect(r2.ok === false && r2.reason).toBe('ROLE_NOT_AUTHORIZED')
+  })
+})
+
+describe('suggestRationale', () => {
+  it('C01 Place hold names the amount, the beneficiary and the multiple', async () => {
+    const s = await withSignal('C01')
+    const why = suggestRationale('PLACE_HOLD', CASES.C01, s)
+    expect(why).toContain('$185,000')
+    expect(why).toContain('Crestline Advisory LLC')
+    expect(why).toContain('18.5×')
+    expect(why).toContain('carrier swap flagged')
+  })
+
+  it('every action type gets a non-empty, case-specific suggestion for every case', async () => {
+    const types: ReviewerAction['type'][] = [
+      'ACK_RULE', 'CLEAR_GATE', 'PLACE_HOLD', 'NOTIFY_AUTHORIZED_PARTIES', 'NOTIFY_TRUSTED_CONTACT', 'SUPPRESS_TC_NOTICE', 'EXTEND_INTERNAL_REVIEW',
+      'LOG_AGENCY_REPORT', 'EXTEND_AGENCY_REPORTED', 'LOG_CA_AGENCY_EXTENSION_REQUEST', 'FILE_WRITTEN_REPORT', 'CCO_ESCALATE', 'APPROVE_RELEASE',
+    ]
+    for (const id of ['C01', 'C02', 'C03', 'C04'] as CaseId[]) {
+      const f = CASES[id]
+      for (const s of [initialState(id), await withSignal(id), await withSignal(id, 'OFFLINE')]) {
+        for (const t of types) {
+          const why = suggestRationale(t, f, s, { gate_id: f.gates[0].id, agency: 'APS', rule_id: 'FINRA_2165' })
+          expect(why.trim().length, `${id} ${t}`).toBeGreaterThanOrEqual(20)
+          expect(why, `${id} ${t}`).not.toMatch(/undefined|null|NaN/)
+        }
+      }
+    }
   })
 })
 

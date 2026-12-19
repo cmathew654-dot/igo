@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { CASES, loadCase, open, showPanel, shot, watch } from './helpers'
+import { CASES, loadCase, open, shot, watch } from './helpers'
 
 const RAW_TIME = /\d{1,2}:\d{2}(:\d{2})?(\.\d+)?Z\b|\bUTC\b|\d{4}-\d{2}-\d{2}T\d{2}/
 // split so the repo itself never contains either banned word
@@ -21,11 +21,11 @@ test.describe('hygiene', () => {
       await loadCase(page, id)
       if (id === 'C01') await shot(page, info, 'c01-default')
 
-      for (const panel of ['decision', 'audit'] as const) {
-        await showPanel(page, panel)
+      for (const cell of [null, 'cell-signal'] as const) {
+        if (cell) await page.getByTestId(cell).click()
         const { sw, iw } = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth }))
-        expect(sw, `horizontal overflow (${panel})`).toBe(iw)
-        await textChecks(page, `${id}/${panel}`)
+        expect(sw, `horizontal overflow (${cell ?? 'desk'})`).toBe(iw)
+        await textChecks(page, `${id}/${cell ?? 'desk'}`)
       }
       await expect(page.getByTestId('truth-chip').locator('.truth-chip')).toHaveText(TRUTH)
       await expect(page.getByTestId('truth-chip').locator('.truth-chip')).toBeVisible()

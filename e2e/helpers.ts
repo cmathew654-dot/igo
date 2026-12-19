@@ -18,25 +18,19 @@ export function watch(page: Page) {
 
 export async function open(page: Page) {
   await page.goto('/?intro=0')
-  await expect(page.getByTestId('posture')).toBeVisible()
+  await expect(page.getByTestId('header')).toBeVisible()
   await expect(page.getByTestId('intro')).toHaveCount(0)
 }
 
 /** Waits for the mock identity signal to land (the app re-requests on case load / adapter switch). */
 export async function signalSettled(page: Page) {
-  await expect(page.getByTestId('signal-requesting')).toHaveCount(0)
+  await expect(page.getByTestId('cell-signal')).not.toHaveAttribute('data-state', 'DUE')
 }
 
 export async function loadCase(page: Page, id: (typeof CASES)[number]) {
-  await page.getByTestId(`case-${id}`).click()
-  await expect(page.getByTestId(`case-${id}`).locator('input')).toBeChecked()
+  await page.getByTestId(`conveyor-block-${id}`).click()
+  await expect(page.getByTestId(`conveyor-block-${id}`)).toHaveAttribute('aria-pressed', 'true')
   await signalSettled(page)
-}
-
-/** Below 1200px the two columns sit behind tabs (tablet); phone and desktop show both. */
-export async function showPanel(page: Page, panel: 'decision' | 'audit') {
-  const tab = page.getByTestId(`panel-tab-${panel}`)
-  if (await tab.isVisible()) await tab.click()
 }
 
 export const setRole = (page: Page, r: 'OPS_ANALYST' | 'REGISTERED_PRINCIPAL_24' | 'CCO_COMPLIANCE') => page.getByTestId(`role-${r}`).click()

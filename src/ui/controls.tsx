@@ -47,5 +47,3 @@ export const Check = ({ on }: { on: boolean }) => (
     <path d="M4 8.4 6.8 11 12 5.2" pathLength="1" />
   </svg>
 )
-
-export const SimBadge = ({ children }: { children: ReactNode }) => <span className="sim-badge">{children}</span>

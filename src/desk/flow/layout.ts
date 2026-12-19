@@ -35,6 +35,8 @@ export interface LaidLink {
 
 export interface Layout {
   portrait: boolean
+  columns: Array<{ name: string; x: number; empty: boolean }> // landscape only: header per raw x
+
   nodes: LaidNode[]
   links: LaidLink[]
 }
@@ -50,9 +52,8 @@ export function layout(graph: FlowGraph, w: number, h: number, filter: FlowFilte
   const portrait = h > w * 1.1 && ex > ey
   const raw = (n: FlowNode): Pt => (portrait ? [n.y, n.x] : [n.x, n.y])
 
-  const pad = portrait
-    ? { l: 44, r: Math.max(214, w * 0.55), t: 92, b: 44 } // t clears the desk's top-left overlay card
-    : { l: 100, r: 100, t: 84, b: 72 }
+  // landscape: t clears the column headers, b clears the dest chip above the bottom-right legend
+  const pad = portrait ? { l: 44, r: Math.max(214, w * 0.55), t: 40, b: 84 } : { l: 100, r: 100, t: 64, b: 176 }
   const aw = Math.max(0, w - pad.l - pad.r)
   const ah = Math.max(0, h - pad.t - pad.b)
   const pts = graph.nodes.map(raw)
@@ -60,12 +61,16 @@ export function layout(graph: FlowGraph, w: number, h: number, filter: FlowFilte
   const minY = Math.min(...pts.map((p) => p[1]))
   const dx = Math.max(...pts.map((p) => p[0])) - minX
   const dy = Math.max(...pts.map((p) => p[1])) - minY
-  const scale = Math.min(dx > 0 ? aw / dx : Infinity, dy > 0 ? ah / dy : Infinity)
-  const k = Number.isFinite(scale) ? scale : 0
-  const ox = pad.l + (aw - dx * k) / 2
-  const oy = pad.t + (ah - dy * k) / 2
+  // each axis fills its own extent, so the chain uses the panel's height as well as its width
+  const kx = dx > 0 ? aw / dx : 0
+  const ky = dy > 0 ? ah / dy : 0
+  const ox = pad.l + (dx > 0 ? 0 : aw / 2)
+  const oy = pad.t + (dy > 0 ? 0 : ah / 2)
   const pos = new Map<string, Pt>()
-  graph.nodes.forEach((n, i) => pos.set(n.id, [ox + (pts[i][0] - minX) * k, oy + (pts[i][1] - minY) * k]))
+  graph.nodes.forEach((n, i) => pos.set(n.id, [ox + (pts[i][0] - minX) * kx, oy + (pts[i][1] - minY) * ky]))
+  const columns = portrait
+    ? []
+    : (graph.columns ?? []).map((name, i) => ({ name, x: ox + (i - minX) * kx, empty: !graph.nodes.some((n) => n.x === i) }))
 
   const visible = graph.links.filter((l) => (filter === 'all' || l.anomaly) && pos.has(l.from) && pos.has(l.to))
   const groups = new Map<string, number>()
@@ -107,6 +112,7 @@ export function layout(graph: FlowGraph, w: number, h: number, filter: FlowFilte
   const linked = new Set(links.flatMap((l) => [l.link.from, l.link.to]))
   return {
     portrait,
+    columns,
     nodes: graph.nodes.map((node) => ({ node, p: pos.get(node.id)!, faded: !linked.has(node.id) })),
     links,
   }

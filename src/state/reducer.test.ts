@@ -3,6 +3,7 @@ import type { CaseState, ReviewerAction, ReviewerActionBody, Role, StampedAction
 import { ACTOR_NAMES, CASES } from '../fixtures/cases'
 import { mockAdapter } from '../signal/mockAdapter'
 import { computeObligations } from '../rules/engine'
+import { sealDrafts } from '../ledger/chain'
 import { DEFAULT_RATIONALE, initialState, reducer } from './reducer'
 import { deskState, posture, releaseGate } from './selectors'
 
@@ -230,6 +231,20 @@ describe('rationale and actor on every ledger entry', () => {
       else expect(canned?.trim().length, a.type).toBeGreaterThan(0)
     }
     expect(ACTOR_NAMES).toEqual({ OPS_ANALYST: 'Dana Whitfield', REGISTERED_PRINCIPAL_24: 'Marcus Ilunga', CCO_COMPLIANCE: 'Ruth Okafor' })
+  })
+
+  it('rationale_source is logged in the hashed detail', async () => {
+    const response = await mockAdapter.request(CASES.C01.signal_request, 'ANOMALY')
+    const s = run(
+      initialState('C01', { role: 'REGISTERED_PRINCIPAL_24' }),
+      { type: 'SIGNAL_RECEIVED', response },
+      { type: 'PLACE_HOLD', rationale: 'Holding the wire: new LLC, 18.5x median.', rationale_source: 'TYPED' },
+    )
+    const e = s.log[s.log.length - 1]
+    expect(e).toMatchObject({ action: 'PLACE_HOLD', outcome: 'APPLIED', detail: { rationale_source: 'TYPED' } })
+    const edited = s.log.map((x, i) => (i === s.log.length - 1 ? { ...x, detail: { rationale_source: 'EDITED' } } : x))
+    const [a, b] = await Promise.all([sealDrafts(s.log, []), sealDrafts(edited, [])])
+    expect(a[a.length - 1].entry_hash).not.toBe(b[b.length - 1].entry_hash)
   })
 
   it('a scripted Case 01 session stamps actor, name, rationale and a PT timestamp on every entry', async () => {

@@ -226,7 +226,10 @@ export type ReviewerActionBody =
   | { type: 'APPROVE_RELEASE' }
 
 /** Every reviewer action carries a rationale; a blank one is denied RATIONALE_REQUIRED. */
-export type ReviewerAction = ReviewerActionBody & { rationale: string }
+export type ReviewerAction = ReviewerActionBody & { rationale: string; rationale_source?: RationaleSource }
+
+/** Where the logged words came from: typed from blank, the suggestion as offered, or the suggestion edited. */
+export type RationaleSource = 'TYPED' | 'SUGGESTED' | 'EDITED'
 
 export type Action =
   | { type: 'LOAD_CASE'; case_id: CaseId }

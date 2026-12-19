@@ -1,7 +1,7 @@
 import type { Agency, CaseFixture, CaseState, DenialReason, Obligation, ReviewerAction, RuleId } from '../types'
 import type { View } from '../ui/view'
 import type { FlowGraph, FlowLink, FlowNode, FlowTone } from './flow/types'
-import { DEFAULT_RATIONALE, reducer } from '../state/reducer'
+import { reducer } from '../state/reducer'
 import { deskState, isExpiredLocked, releaseGate, type DeskState } from '../state/selectors'
 import { STATUTES } from '../rules/statutes'
 import { structuringAggregate, trailingMultiple } from '../rules/engine'
@@ -31,9 +31,99 @@ export function checkSteps(s: CaseState, steps: ReviewerAction[]): CheckResult {
   return { ok: true }
 }
 
+// ---------- Suggested rationale ----------
+
+const EVENT_NOUN: Record<CaseFixture['event']['type'], string> = {
+  THIRD_PARTY_WIRE: 'Fedwire',
+  ESTATE_DISTRIBUTION_REQUEST: 'estate distribution',
+  FULL_ACAT_OUT: 'full ACAT transfer',
+  FIRST_PARTY_ESCROW_WIRE: 'escrow wire',
+}
+
+/** The case facts a reviewer would cite, strongest first. */
+function caseFacts(f: CaseFixture, s: CaseState): string[] {
+  const out: string[] = []
+  const mult = trailingMultiple(f)
+  if (mult) out.push(`${mult.toFixed(1)}× the trailing median`)
+  if (f.client.deceased_days_ago !== null) out.push(`owner died ${f.client.deceased_days_ago} days ago`)
+  const timed = f.delta.filter((d) => d.changed && d.changed_hours_ago !== null && d.field !== 'Account owner status')
+  if (timed.length) {
+    const names = timed.map((d) => d.field.replace(/ on file$/, '').toLowerCase())
+    out.push(`${names.join(' and ').replace(/ and (?=.* and )/g, ', ')} changed ${timed.map((d) => `${d.changed_hours_ago}h`).join(' / ')} before the request`)
+  }
+  for (const d of f.delta.filter((x) => x.changed && x.changed_hours_ago === null && x.severity === 'HOLD' && x.field !== 'Wire beneficiary'))
+    out.push(`${d.field.toLowerCase()}: ${d.requested} (was ${d.before})`)
+  const sig = s.signal
+  if (sig?.status === 'UNAVAILABLE' || sig?.status === 'TIMEOUT') out.push('identity signal offline, so no automated clearance')
+  else if (sig) {
+    const flags = [
+      sig.carrier_swap_flag && 'carrier swap flagged',
+      sig.sim_swap_indicator && 'SIM swap flagged',
+      sig.voip_flag && 'VoIP line',
+      sig.device_geo_mismatch && 'device geo mismatch',
+      sig.phone_tenure_days !== null && sig.phone_tenure_days < 30 && `phone tenure ${sig.phone_tenure_days} days`,
+    ].filter(Boolean) as string[]
+    if (flags.length) out.push(flags.join(', '))
+    else out.push(`identity signal ${sig.risk_band.toLowerCase()} risk`)
+  }
+  if (!out.length) out.push(f.red_flags[0].replace(/\.$/, ''))
+  return out
+}
+
+/** A case-specific reason built from the facts on file. Pure; the reviewer edits or replaces it before it is logged. */
+export function suggestRationale(type: ReviewerAction['type'], f: CaseFixture, s: CaseState, x: { gate_id?: string; agency?: Agency; rule_id?: RuleId } = {}): string {
+  const where = f.event.counterparty_detail ? ` (${f.event.counterparty_detail})` : ''
+  const what = `the ${usd(f.event.amount_usd)} ${EVENT_NOUN[f.event.type]} to ${f.event.counterparty}`
+  const who = `${f.client.display_name} (${f.client.ages.join(' / ')}, ${f.client.state})`
+  const facts = caseFacts(f, s)
+  const top = facts.slice(0, 2).join('; ')
+  const agency = x.agency ? AGENCY_LABEL[x.agency] : 'APS'
+  const tc = f.trusted_contact
+  switch (type) {
+    case 'PLACE_HOLD':
+      return `Holding ${what}${where}: ${facts.join('; ')}.`
+    case 'ACK_RULE':
+      return `${x.rule_id ? RULE_SHORT[x.rule_id] : 'Rule'} applies to ${who}: ${top}.`
+    case 'CLEAR_GATE': {
+      const g = f.gates.find((y) => y.id === x.gate_id)
+      return `Done: ${g ? g.label : 'required check'}. Clears one gate on ${what} (${top}).`
+    }
+    case 'NOTIFY_AUTHORIZED_PARTIES':
+      return `Told ${who} and the account parties that ${what} is on hold, citing ${top}.`
+    case 'NOTIFY_TRUSTED_CONTACT':
+      return tc
+        ? `Told ${tc.name} (${tc.relationship.toLowerCase()}, Trusted Contact since ${tc.on_file_year}) that ${what} is on hold.`
+        : `No Trusted Contact on file for ${who}; notice for ${what} recorded as not possible.`
+    case 'SUPPRESS_TC_NOTICE':
+      return tc
+        ? `Withholding notice to ${tc.name} (${tc.relationship.toLowerCase()}): ${f.crm_notes[0]?.text ?? top} Possible involvement is not ruled out.`
+        : `No Trusted Contact on file for ${who}; nothing to withhold on ${what}.`
+    case 'EXTEND_INTERNAL_REVIEW':
+      return `Internal review of ${what} still supports the concern (${top}); extending the hold 10 business days.`
+    case 'LOG_AGENCY_REPORT':
+      return `Reported ${what} for ${who} to ${agency}: ${top}.`
+    case 'EXTEND_AGENCY_REPORTED':
+      return `${s.agency_reports.map((r) => AGENCY_LABEL[r.agency]).join(' and ') || 'APS and DFPI'} report on file for ${what}; extending the hold 30 business days while they investigate.`
+    case 'LOG_CA_AGENCY_EXTENSION_REQUEST':
+      return `${agency} asked us to keep the CA delay on ${what} in place while it investigates ${who}: ${top}.`
+    case 'FILE_WRITTEN_REPORT':
+      return `Written follow-up to the phone report on ${who} for ${what}: ${facts.join('; ')}.`
+    case 'CCO_ESCALATE':
+      return `Escalating ${what} for ${who} to the CCO at day ${s.scrub_bd} (hold ${s.hold.stage.toLowerCase().replace(/_/g, ' ')}): ${top}.`
+    case 'APPROVE_RELEASE': {
+      const done = f.gates.filter((g) => s.gates_cleared[g.id]).length
+      return `Releasing ${what}: ${done}/${f.gates.length} gates cleared (${[...new Set(f.gates.map((g) => GATE_KIND_LABEL[g.kind].toLowerCase()))].join(', ')}); ${facts[facts.length - 1]}.`
+    }
+  }
+}
+
 type Body<T extends ReviewerAction['type']> = Omit<Extract<ReviewerAction, { type: T }>, 'rationale'>
-const act = <T extends Exclude<ReviewerAction['type'], 'SUPPRESS_TC_NOTICE'>>(body: { type: T } & Body<T>): ReviewerAction =>
-  ({ ...body, rationale: DEFAULT_RATIONALE[body.type] }) as ReviewerAction
+const actor = (f: CaseFixture, s: CaseState) => <T extends ReviewerAction['type']>(body: { type: T } & Body<T>): ReviewerAction =>
+  ({ ...body, rationale: suggestRationale(body.type, f, s, body as { gate_id?: string; agency?: Agency; rule_id?: RuleId }) }) as ReviewerAction
+
+/** Steps whose reason must be written by the reviewer: the field starts empty and needs MIN_REASON characters. */
+export const KEY_ACTIONS: ReadonlySet<ReviewerAction['type']> = new Set(['PLACE_HOLD', 'EXTEND_INTERNAL_REVIEW', 'EXTEND_AGENCY_REPORTED', 'CCO_ESCALATE', 'SUPPRESS_TC_NOTICE', 'APPROVE_RELEASE'])
+export const MIN_REASON = 20
 
 // ---------- Matrix ----------
 
@@ -42,7 +132,6 @@ export type ColumnId = 'trigger' | 'notice' | 'hold' | 'ext' | 'reporting' | 're
 export interface CellAction {
   label: string
   steps: ReviewerAction[]
-  typedRationale?: true
 }
 export interface MatrixCell {
   id: string
@@ -60,6 +149,7 @@ export interface MatrixCell {
 export interface MatrixColumn {
   id: ColumnId
   title: string
+  due: string | null
   cells: MatrixCell[]
 }
 
@@ -148,6 +238,7 @@ function extCell(v: View, id: string, rule: RuleId, label: string, taken: boolea
 export function buildMatrix(v: View, chainOk: boolean): MatrixColumn[] {
   const { s, f } = v
   const finraBasis = v.rails.finra
+  const act = actor(f, s)
 
   // Trigger
   const trigger: MatrixCell[] = v.determinations.map((d) => {
@@ -179,7 +270,7 @@ export function buildMatrix(v: View, chainOk: boolean): MatrixColumn[] {
       v, 'notice', 'finra2165_notify_tc', 'FINRA_2165', '2165 · notify Trusted Contact',
       [
         { label: 'Notify TC', steps: [act({ type: 'NOTIFY_TRUSTED_CONTACT' })] },
-        { label: 'Suppress TC', steps: [{ type: 'SUPPRESS_TC_NOTICE', rationale: '' }], typedRationale: true },
+        { label: 'Suppress TC', steps: [act({ type: 'SUPPRESS_TC_NOTICE' })] },
       ],
       { tc: s.tc, trusted_contact: f.trusted_contact },
       v.cls === 'SPECIFIED_ADULT_EXPLOITATION_HOLD' ? 'No Trusted Contact is on file, so there is no Trusted Contact notice.' : undefined,
@@ -321,7 +412,13 @@ export function buildMatrix(v: View, chainOk: boolean): MatrixColumn[] {
     ['reporting', 'Reporting', reporting],
     ['release', 'Release Gate', release],
   ]
-  return cols.map(([id, title, cells]) => ({ id, title, cells: cells.map(quiet) }))
+  // the earliest open obligation date among the column's cells, e.g. 'Mon Dec 21'
+  const dueOf = (cells: MatrixCell[]) => {
+    const open = v.obligations.filter((o) => o.due_date !== null && o.status !== 'MET' && o.status !== 'SUPPRESSED' && cells.some((c) => c.id === o.id))
+    const first = open.sort((a, b) => a.due_date! - b.due_date!)[0]
+    return first ? formatDateInt(first.due_date!).replace(/, \d{4}$/, '') : null
+  }
+  return cols.map(([id, title, cells]) => ({ id, title, due: dueOf(cells), cells: cells.map(quiet) }))
 }
 
 // ---------- Flow graph ----------
@@ -359,19 +456,37 @@ export function buildFlowGraph(f: CaseFixture, s: CaseState): FlowGraph {
     s.released !== null ? 'ok' : gate.blockers.length > 0 && ((multiple ?? 0) >= 3 || s.signal?.beneficiary_entity_match === false) ? 'danger' : 'warn'
 
   const c = f.client
+  const tenure = s.signal?.phone_tenure_days ?? null
+  const entityAge = f.signal_request.counterparty_entity_age_days
+  // money runs top-left to bottom-right so the chain spans the panel's height, not one line across it
+  const yDest = 1
+  const yDelta = f.trusted_contact ? 0.36 : 0.5
   const nodes: FlowNode[] = [
-    { id: 'client', kind: 'client', label: `${c.display_name}, ${c.ages.join(' / ')}`, sub: c.deceased_days_ago !== null ? `deceased ${c.deceased_days_ago}d ago` : c.profile_note, x: 0, y: 0, tone: sigTone },
-    { id: 'delta', kind: 'delta', label: deltaSummary(f), sub: `${changed.length} of ${f.delta.length} fields changed`, x: 1, y: 0, tone: deltaTone },
+    {
+      id: 'client', kind: 'client', label: `${c.display_name}, ${c.ages.join(' / ')}`,
+      sub: c.deceased_days_ago !== null ? `deceased ${c.deceased_days_ago}d ago` : c.profile_note, x: 0, y: 0, tone: sigTone,
+      stats: [{ k: 'Age', v: c.ages.join('/') }, { k: 'AUM', v: `$${(c.household_aum_usd / 1e6).toFixed(1)}M` }],
+    },
+    {
+      id: 'delta', kind: 'delta', label: deltaSummary(f), sub: `${changed.length} of ${f.delta.length} fields changed`, x: 1, y: yDelta, tone: deltaTone,
+      stats: [{ k: 'Phone', v: tenure === null ? '—' : `${tenure}d` }, { k: 'Changed', v: `${changed.length}/${f.delta.length}` }],
+    },
   ]
   const links: FlowLink[] = [link('client-delta', 'client', 'delta', sigTone, 1, s.signal ? `Signal ${s.signal.risk_band}` : 'Signal pending')]
   let moneyFrom = 'delta'
   if (f.trusted_contact) {
     const tc = f.trusted_contact
-    nodes.push({ id: 'tc', kind: 'trusted_contact', label: tc.name, sub: `${tc.relationship} · on file ${tc.on_file_year}`, x: 2, y: 0.6, tone: tcTone })
+    nodes.push({
+      id: 'tc', kind: 'trusted_contact', label: tc.name, sub: `${tc.relationship} · on file ${tc.on_file_year}`, x: 2, y: 0.68, tone: tcTone,
+      stats: [{ k: 'On file', v: `${Number(f.event.requested_at_utc.slice(0, 4)) - tc.on_file_year}y` }, { k: 'Notice', v: s.tc.status.toLowerCase() }],
+    })
     links.push(link('delta-tc', 'delta', 'tc', tcTone, 1, `TC notice ${s.tc.status.toLowerCase()}`))
     moneyFrom = 'tc'
   }
-  nodes.push({ id: 'dest', kind: 'destination', label: f.event.counterparty, sub: f.event.counterparty_detail, x: 3, y: 0, tone: moneyTone })
+  nodes.push({
+    id: 'dest', kind: 'destination', label: f.event.counterparty, sub: f.event.counterparty_detail, x: 3, y: yDest, tone: moneyTone,
+    stats: [{ k: 'Entity', v: entityAge === null ? '—' : `${entityAge}d` }, { k: '× med', v: multiple ? fmtMultiple(multiple) : '—' }],
+  })
 
   const agg = structuringAggregate(f, s)
   const median = f.event.trailing_12mo_median_disbursement_usd
@@ -381,7 +496,7 @@ export function buildFlowGraph(f: CaseFixture, s: CaseState): FlowGraph {
   } else {
     links.push(link('money', moneyFrom, 'dest', moneyTone, multiple ?? 1, multiple ? `${usd(f.event.amount_usd)} · ${fmtMultiple(multiple)}` : usd(f.event.amount_usd)))
   }
-  return { nodes, links }
+  return { nodes, links, columns: ['Client', 'Identity delta', 'Trusted contact', 'Destination'] }
 }
 
 /** Break opportunities after underscores so state tokens wrap at a word, not mid-letter. */
@@ -402,6 +517,9 @@ export interface ConveyorBlock {
   side: 'pending' | 'cleared'
   tone: BlockTone
   active: boolean
+  gates_cleared: number
+  gates_total: number
+  splits: ReturnType<typeof structuringAggregate> // the structuring view's split wires, when on
 }
 
 export function buildConveyor(items: Array<{ f: CaseFixture; s: CaseState }>, activeId: string): ConveyorBlock[] {
@@ -425,6 +543,9 @@ export function buildConveyor(items: Array<{ f: CaseFixture; s: CaseState }>, ac
       side: desk === 'CLEARED_APPROVED' ? 'cleared' : 'pending',
       tone,
       active: f.id === activeId,
+      gates_cleared: f.gates.filter((g) => s.gates_cleared[g.id]).length,
+      gates_total: f.gates.length,
+      splits: structuringAggregate(f, s),
     }
   })
 }

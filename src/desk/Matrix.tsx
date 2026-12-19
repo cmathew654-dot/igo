@@ -1,43 +1,80 @@
-import { Fragment } from 'react'
-import { tokenParts, type MatrixColumn } from './model'
+import { Fragment, useEffect, useRef } from 'react'
+import { tokenParts, type CellState, type MatrixColumn } from './model'
 import './desk.css'
 
-export function Matrix(props: { columns: MatrixColumn[]; selectedId: string | null; onSelectCell: (id: string) => void }) {
+const LEGEND: CellState[] = ['BLOCKED', 'DUE', 'CLEARED', 'SUPPRESSED', 'EXEMPT', 'N/A_REGIME']
+const FLASH_MS = 700
+
+export function Matrix(props: { caseId: string; columns: MatrixColumn[]; selectedId: string | null; onSelectCell: (id: string) => void }) {
+  const cells = props.columns.flatMap((c) => c.cells)
+  // flash a cell when its state changes within the same case (not on a case switch)
+  const seen = useRef<{ caseId: string; states: Map<string, CellState>; until: Map<string, number> }>({ caseId: '', states: new Map(), until: new Map() })
+  const mem = seen.current
+  const now = Date.now()
+  if (mem.caseId === props.caseId) {
+    for (const c of cells) {
+      const prev = mem.states.get(c.id)
+      if (prev && prev !== c.state) mem.until.set(c.id, now + FLASH_MS)
+    }
+  } else mem.until.clear()
+  useEffect(() => {
+    mem.caseId = props.caseId
+    mem.states = new Map(cells.map((c) => [c.id, c.state]))
+  })
+  const counts = new Map<CellState, number>()
+  for (const c of cells) counts.set(c.state, (counts.get(c.state) ?? 0) + 1)
   return (
-    <div className="desk-matrix-scroll">
-      <div className="desk-matrix" role="grid" aria-label="Rule matrix">
-        {props.columns.map((col) => {
-          const open = col.cells.filter((c) => c.state === 'DUE' || c.state === 'BLOCKED').length
-          return (
-            <div key={col.id} className="desk-col" role="rowgroup" data-testid={`col-${col.id}`}>
-              <div className="desk-col-head" role="columnheader">
-                <span className="desk-col-title">{col.title}</span>
-                <span className="desk-col-count" aria-label={`${open} of ${col.cells.length} open`}>
-                  {open}/{col.cells.length}
-                </span>
-              </div>
-              {col.cells.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  role="gridcell"
-                  className="desk-cell"
-                  data-testid={`cell-${c.id}`}
-                  data-state={c.state}
-                  aria-pressed={props.selectedId === c.id}
-                  title={c.label}
-                  onClick={() => props.onSelectCell(c.id)}
-                >
-                  <span className="desk-cell-state">{c.state}</span>
-                  <span className="desk-cell-label">
-                    {tokenParts(c.label).map((p, i) => <Fragment key={i}>{i > 0 && <wbr />}{p}</Fragment>)}
+    <div className="desk-matrix-wrap">
+      <ul className="desk-legend" aria-label="Cell states">
+        {LEGEND.filter((s) => counts.has(s)).map((s) => (
+          <li key={s} data-state={s}>
+            <span className="desk-legend-sw" aria-hidden="true" />
+            {s} <b>{counts.get(s)}</b>
+          </li>
+        ))}
+      </ul>
+      <div className="desk-matrix-scroll">
+        <div className="desk-matrix" role="grid" aria-label="Rule matrix">
+          {props.columns.map((col) => {
+            const open = col.cells.filter((c) => c.state === 'DUE' || c.state === 'BLOCKED').length
+            return (
+              <div key={col.id} className="desk-col" role="rowgroup" data-testid={`col-${col.id}`}>
+                <div className="desk-col-head" role="columnheader">
+                  <span className="desk-col-title">{col.title}</span>
+                  <span className="desk-col-meta">
+                    <span className="desk-col-due">{col.due ?? '—'}</span>
+                    <span className="desk-col-count" aria-label={`${open} of ${col.cells.length} open`}>
+                      {open}/{col.cells.length}
+                    </span>
                   </span>
-                  <span className="desk-cell-sub">{c.sub}</span>
-                </button>
-              ))}
-            </div>
-          )
-        })}
+                </div>
+                {col.cells.map((c) => {
+                  const flash = (mem.until.get(c.id) ?? 0) > now
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      role="gridcell"
+                      className="desk-cell"
+                      data-testid={`cell-${c.id}`}
+                      data-state={c.state}
+                      aria-pressed={props.selectedId === c.id}
+                      title={c.label}
+                      onClick={() => props.onSelectCell(c.id)}
+                    >
+                      {flash && <span key={mem.until.get(c.id)} className="desk-cell-flash" aria-hidden="true" />}
+                      <span className="desk-cell-state">{c.state}</span>
+                      <span className="desk-cell-label">
+                        {tokenParts(c.label).map((p, i) => <Fragment key={i}>{i > 0 && <wbr />}{p}</Fragment>)}
+                      </span>
+                      <span className="desk-cell-sub">{c.sub}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            )
+          })}
+        </div>
       </div>
     </div>
   )

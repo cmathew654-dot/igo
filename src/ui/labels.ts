@@ -1,4 +1,4 @@
-import type { AdapterMode, CaseClass, HoldStage, ObligationStatus, Posture, Regime, Role } from '../types'
+import type { AdapterMode, CaseClass, HoldStage, ObligationStatus, Regime, Role } from '../types'
 
 export const REGIMES: Array<{ value: Regime; label: string; long: string }> = [
   { value: 'DUAL_REG_BD_CA', label: 'Dual · BD + CA', long: 'Dual registrant: FINRA broker-dealer and California RIA' },
@@ -15,24 +15,16 @@ export const ROLES: Array<{ value: Role; label: string; long: string }> = [
 export const ADAPTER_MODES: Array<{ value: AdapterMode; label: string }> = [
   { value: 'ANOMALY', label: 'Anomaly' },
   { value: 'CLEAN', label: 'Clean' },
-  { value: 'OFFLINE', label: 'Offline / Timeout' },
+  { value: 'OFFLINE', label: 'Offline' },
 ]
 
 export const roleLabel = (r: Role) => ROLES.find((x) => x.value === r)!.label
-export const roleLong = (r: Role) => ROLES.find((x) => x.value === r)!.long
 
 export const CASE_CLASS_LABEL: Record<CaseClass, string> = {
   SPECIFIED_ADULT_EXPLOITATION_HOLD: 'Specified-adult exploitation hold',
   NON_2165_ESTATE_HOLD: 'Estate hold (not a 2165 hold)',
   ATO_FRAUD_OPS_HOLD: 'Account-takeover ops hold',
   ADULT_65_PLUS_INFO_ONLY: 'Adult 65+ · information only',
-}
-
-export const POSTURE_LABEL: Record<Posture, string> = {
-  BONE: 'Under review',
-  HOLD: 'On hold',
-  WARN: 'Action due',
-  CLEARED: 'Cleared',
 }
 
 // keyed by string: the exam packet carries these as plain strings
@@ -62,14 +54,6 @@ export const STATUS_LABEL: Record<ObligationStatus, string> = {
   MET: 'Met',
   SUPPRESSED: 'Suppressed',
   EXPIRED: 'Expired',
-}
-
-/** "2:10 PM PT" from formatIsoPT's "Wed Dec 16, 2026 · 2:10 PM PT". */
-export const timeOnly = (pt: string) => pt.split(' · ')[1] ?? pt
-
-export const bdLeft = (due: number, scrub: number) => {
-  const d = due - scrub
-  return d > 0 ? `${d} bd left` : d === 0 ? 'Due today' : `${-d} bd past`
 }
 
 export const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches

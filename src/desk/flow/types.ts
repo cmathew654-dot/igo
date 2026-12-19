@@ -9,6 +9,7 @@ export interface FlowNode {
   x: number
   y: number
   tone: FlowTone
+  stats?: Array<{ k: string; v: string }> // key numbers shown as chips under the label
 }
 
 // weight = dollars / trailing median, >= 1
@@ -25,6 +26,7 @@ export interface FlowLink {
 export interface FlowGraph {
   nodes: FlowNode[]
   links: FlowLink[]
+  columns?: string[] // header for each raw x (0, 1, 2…)
 }
 
 export type FlowFilter = 'all' | 'anomalies'

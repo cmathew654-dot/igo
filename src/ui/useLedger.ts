@@ -54,6 +54,14 @@ export function useLedger(log: LedgerDraft[], onTampered: () => void) {
     onTampered()
   }, [sealed, key, onTampered])
 
+  /** Drops the injected edit and re-verifies the untouched chain (verify() would still see the tampered closure). */
+  const restore = useCallback(async () => {
+    setTamperSeq(null)
+    clearTimeout(timer.current)
+    setSweep(null)
+    setVerdict({ key, v: await verifyChain(sealed) })
+  }, [sealed, key])
+
   return {
     entries,
     verdict: verdict?.key === key ? verdict.v : null,
@@ -62,6 +70,7 @@ export function useLedger(log: LedgerDraft[], onTampered: () => void) {
     head: sealed.length ? sealed[sealed.length - 1].entry_hash : null,
     verify,
     tamper,
+    restore,
   }
 }
 

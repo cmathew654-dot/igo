@@ -92,6 +92,7 @@ export function buildExamPacket(
         actor_name: e.actor_name,
         outcome: e.outcome,
         rationale: e.rationale,
+        rationale_source: e.detail.rationale_source ?? null,
         sim_bd: e.sim_bd,
         at_pt: formatIsoPT(e.at_utc),
         timestamp_pt: e.timestamp_pt,

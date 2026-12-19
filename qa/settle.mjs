@@ -1,6 +1,6 @@
-// Settle check: plays the full intro (motion on) and samples the workbench opacity every frame.
-// Pass = once the intro overlay is gone, the workbench never dips below full opacity (no second reveal),
-// and a skip (key press) still ends on a fully visible workbench. Writes qa/out/settle-check.json + settle.done.
+// Settle check: plays the full intro (motion on) and samples the desk regions' opacity every frame.
+// Pass = once the intro overlay is gone, the desk never dips below full opacity (no second reveal),
+// and a skip (key press) still ends on a fully visible desk. Writes qa/out/settle-check.json + settle.done.
 import { preview } from 'vite'
 import { chromium } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -15,7 +15,7 @@ const probe = () => {
   const tick = () => {
     const t = performance.now() - t0
     const intro = document.querySelector('.intro')
-    const parts = [...document.querySelectorAll('.strip, .col-left, .col-right')]
+    const parts = [...document.querySelectorAll('.desk-head, .desk-band, .desk-split, .desk-dock')]
     const minOpacity = parts.length ? Math.min(...parts.map((el) => Number(getComputedStyle(el).opacity))) : null
     frames.push({ t: Math.round(t), phase: intro ? intro.dataset.phase : 'gone', minOpacity })
     if (t < 6500) requestAnimationFrame(tick)

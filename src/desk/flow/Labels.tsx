@@ -25,6 +25,28 @@ export default function Labels({ lay, width, selectedId, hoverId, onHover, onSel
   })
   return (
     <div className={`flow-labels${lay.portrait ? ' is-portrait' : ''}`}>
+      {lay.columns.map((c) => (
+        <span key={c.name} className="flow-col-head" data-empty={c.empty} style={{ left: c.x }}>
+          {c.name}
+          {c.empty && <span className="flow-col-none"> · none on file</span>}
+        </span>
+      ))}
+      <dl className="flow-legend" aria-label="Legend">
+        {(['danger', 'warn', 'ok'] as const).map((t) => (
+          <div key={t}>
+            <dt>
+              <span className="flow-swatch" style={{ background: TONE_HEX[t] }} aria-hidden />
+            </dt>
+            <dd>{t}</dd>
+          </div>
+        ))}
+        <div>
+          <dt>
+            <span className="flow-legend-w" aria-hidden />
+          </dt>
+          <dd>width = $ / median</dd>
+        </div>
+      </dl>
       {lay.links.map(({ link, peak, s, t }) => (
         <button
           key={link.id}
@@ -50,7 +72,18 @@ export default function Labels({ lay, width, selectedId, hoverId, onHover, onSel
           {...hoverProps(node.id)}
         >
           <span className="flow-node-name">{node.label}</span>
-          <span className="flow-node-sub">{node.sub}</span>
+          <span className="flow-node-sub" title={node.sub}>
+            {node.sub}
+          </span>
+          {node.stats && (
+            <span className="flow-node-stats">
+              {node.stats.map((st) => (
+                <span key={st.k} className="flow-stat">
+                  <span className="flow-stat-k">{st.k}</span> {st.v}
+                </span>
+              ))}
+            </span>
+          )}
         </button>
       ))}
       {emptyNote && <p className="flow-empty">No anomalous flows in this case.</p>}

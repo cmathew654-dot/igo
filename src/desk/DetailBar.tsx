@@ -1,42 +1,69 @@
-import { useState } from 'react'
-import type { CaseState, ReviewerAction } from '../types'
-import { checkSteps, type CellAction, type MatrixCell } from './model'
+import { useState, type CSSProperties } from 'react'
+import type { CaseState, RationaleSource, ReviewerAction } from '../types'
+import { checkSteps, KEY_ACTIONS, MIN_REASON, type CellAction, type MatrixCell } from './model'
 import './desk.css'
 
-const MIN_RATIONALE = 20
-
 function ActionRow({ a, state, onAction }: { a: CellAction; state: CaseState; onAction: (steps: ReviewerAction[]) => void }) {
-  const [text, setText] = useState('')
-  const steps = a.typedRationale ? a.steps.map((s) => ({ ...s, rationale: text })) : a.steps
-  const check = checkSteps(state, steps)
-  const id = `desk-why-${a.label.replace(/\W+/g, '-')}`
+  const main = a.steps[a.steps.length - 1]
+  const suggestion = main.rationale
+  const key = KEY_ACTIONS.has(main.type)
+  const [text, setText] = useState(key ? '' : suggestion)
+  const [fromSuggestion, setFromSuggestion] = useState(!key)
+  const why = text.trim()
+  const source: RationaleSource = !fromSuggestion ? 'TYPED' : why === suggestion.trim() ? 'SUGGESTED' : 'EDITED'
+  // dry-run with the suggestion while the field is short, so the button shows the rule's own refusal, not "too short"
+  const check = checkSteps(state, a.steps.map((s) => ({ ...s, rationale: why.length >= MIN_REASON ? why : s.rationale })))
+  const short = why.length < (key ? MIN_REASON : 1)
+  const slug = a.label.replace(/\W+/g, '-')
   return (
-    <div className="desk-action">
-      {a.typedRationale && (
-        <label className="desk-typed">
-          <span>Reason for suppressing the notice</span>
-          <textarea value={text} rows={2} onChange={(e) => setText(e.target.value)} data-testid="suppress-rationale" />
-          <span className="desk-count" data-ok={text.trim().length >= MIN_RATIONALE}>
-            {text.trim().length}/{MIN_RATIONALE} characters
-          </span>
-        </label>
-      )}
+    <div className="desk-action" data-key={key}>
+      <label className="desk-reason">
+        <span className="desk-reason-k">{key ? 'Your reason (required)' : 'Reason'}</span>
+        <textarea
+          value={text}
+          rows={2}
+          placeholder={key ? suggestion : undefined}
+          onChange={(e) => setText(e.target.value)}
+          data-testid={`reason-${a.label}`}
+        />
+      </label>
       <div className="desk-action-row">
         <button
           type="button"
-          className="btn"
-          disabled={!check.ok}
-          aria-describedby={check.ok ? undefined : id}
+          className="btn btn-primary"
+          disabled={!check.ok || short}
+          aria-describedby={check.ok ? undefined : `desk-why-${slug}`}
           data-testid={`action-${a.label}`}
           onClick={() => {
-            onAction(steps)
-            setText('')
+            onAction(a.steps.map((s) => ({ ...s, rationale: why, rationale_source: source })))
+            if (key) {
+              setText('')
+              setFromSuggestion(false)
+            }
           }}
         >
           {a.label}
         </button>
+        {key && (
+          <>
+            <button
+              type="button"
+              className="btn btn-quiet"
+              data-testid={`use-suggestion-${a.label}`}
+              onClick={() => {
+                setText(suggestion)
+                setFromSuggestion(true)
+              }}
+            >
+              Use suggestion
+            </button>
+            <span className="desk-count" data-ok={!short} aria-live="polite">
+              {Math.min(why.length, 999)}/{MIN_REASON}
+            </span>
+          </>
+        )}
         {!check.ok && (
-          <span id={id} className="desk-deny">
+          <span id={`desk-why-${slug}`} className="desk-deny">
             {!check.message.startsWith(check.reason) && <span className="desk-mono">{check.reason} </span>}
             {check.message}
           </span>
@@ -46,10 +73,16 @@ function ActionRow({ a, state, onAction }: { a: CellAction; state: CaseState; on
   )
 }
 
-export function DetailBar(props: { cell: MatrixCell; state: CaseState; onAction: (steps: ReviewerAction[]) => void; onClose: () => void }) {
+export function DetailBar(props: { col: number; cell: MatrixCell; state: CaseState; onAction: (steps: ReviewerAction[]) => void; onClose: () => void }) {
   const c = props.cell
   return (
-    <section className="desk-detail" data-testid="detail-bar" data-state={c.state} aria-label={`Detail: ${c.label}`}>
+    <section
+      className="desk-detail"
+      data-testid="detail-bar"
+      data-state={c.state}
+      aria-label={`Detail: ${c.label}`}
+      style={{ '--col': props.col } as CSSProperties}
+    >
       <header className="desk-detail-head">
         <span className="desk-cell-state">{c.state}</span>
         <h3>{c.label}</h3>
@@ -74,7 +107,7 @@ export function DetailBar(props: { cell: MatrixCell; state: CaseState; onAction:
       {c.actions.length > 0 && (
         <div className="desk-actions">
           {c.actions.map((a) => (
-            <ActionRow key={`${c.id}-${a.label}`} a={a} state={props.state} onAction={props.onAction} />
+            <ActionRow key={`${props.state.case_id}-${c.id}-${a.label}`} a={a} state={props.state} onAction={props.onAction} />
           ))}
         </div>
       )}

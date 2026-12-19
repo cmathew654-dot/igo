@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState, type ReactNode } from 'react'
+import { Suspense, lazy, useState } from 'react'
 import type { FlowProps } from './types'
 import FlowFallback from './FlowFallback'
 import './flow.css'
@@ -20,7 +20,7 @@ const hasWebGL2 = () => {
 // Once lost, the context stays lost for this session: the SVG renderer takes over until reload.
 let sessionLost = false
 
-export default function FlowPanel({ overlay, ...props }: FlowProps & { overlay?: ReactNode }) {
+export default function FlowPanel(props: FlowProps) {
   const [lost, setLost] = useState(sessionLost)
   const svg = lost || !hasWebGL2()
   return (
@@ -38,7 +38,6 @@ export default function FlowPanel({ overlay, ...props }: FlowProps & { overlay?:
           />
         </Suspense>
       )}
-      {overlay && <div className="flow-overlay">{overlay}</div>}
     </div>
   )
 }

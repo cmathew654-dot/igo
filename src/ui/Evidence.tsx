@@ -1,46 +1,7 @@
-import { formatDateInt, formatIsoPT, usd } from '../format'
-import { CALENDAR_LABEL, toDateInt } from '../rules/calendar'
-import { STATUTES } from '../rules/statutes'
+import { formatIsoPT, usd } from '../format'
 import { structuringAggregate, trailingMultiple } from '../rules/engine'
 import { Dot, Section } from './controls'
-import { CASE_CLASS_LABEL } from './labels'
 import type { Dispatch, View } from './view'
-
-export function CaseHeader({ v }: { v: View }) {
-  const { f } = v
-  const c = f.client
-  return (
-    <section className="case-head" aria-labelledby="case-title">
-      <h2 id="case-title" className="case-title">
-        {c.display_name}
-      </h2>
-      <p className="case-sub">
-        Case {String(f.index).padStart(2, '0')} · {f.title}
-      </p>
-      <dl className="facts">
-        <div>
-          <dt>{c.ages.length > 1 ? 'Ages' : 'Age'}</dt>
-          <dd>{c.ages.join(' / ')}</dd>
-        </div>
-        <div>
-          <dt>Household AUM</dt>
-          <dd>{usd(c.household_aum_usd)}</dd>
-        </div>
-        <div>
-          <dt>Profile</dt>
-          <dd>{c.profile_note}</dd>
-        </div>
-        <div>
-          <dt>Case class</dt>
-          <dd data-testid="case-class">{CASE_CLASS_LABEL[v.cls]}</dd>
-        </div>
-      </dl>
-      <p className="day0" data-testid="day0-note">
-        {v.day0.note} <span className="muted">{CALENDAR_LABEL}.</span>
-      </p>
-    </section>
-  )
-}
 
 export function EventDelta({ v, dispatch }: { v: View; dispatch: Dispatch }) {
   const { f, s } = v
@@ -112,75 +73,6 @@ export function EventDelta({ v, dispatch }: { v: View; dispatch: Dispatch }) {
           )}
         </div>
       )}
-    </Section>
-  )
-}
-
-export function FlagsNotes({ v }: { v: View }) {
-  const { f } = v
-  return (
-    <Section id="flags" title="Red flags and CRM notes">
-      <div className="two-col">
-        <ul className="flags">
-          {f.red_flags.map((r) => (
-            <li key={r}>{r}</li>
-          ))}
-        </ul>
-        <div className="notes">
-          {f.crm_notes.length === 0 && <p className="muted">No CRM notes on this request.</p>}
-          {f.crm_notes.map((n) => (
-            <figure key={n.at_utc} className="note">
-              <blockquote>{n.text}</blockquote>
-              <figcaption className="muted">CRM · {formatIsoPT(n.at_utc)}</figcaption>
-            </figure>
-          ))}
-        </div>
-      </div>
-    </Section>
-  )
-}
-
-export function RuleBreakdown({ v }: { v: View }) {
-  const applies = v.determinations.filter((d) => d.applies)
-  const out = v.determinations.filter((d) => !d.applies)
-  const row = (d: (typeof v.determinations)[number]) => {
-    const r = STATUTES[d.rule_id]
-    return (
-      <li key={d.rule_id} className="rule" data-applies={d.applies} data-testid={`rule-${d.rule_id}`}>
-        <div className="rule-top">
-          <Dot tone={d.applies ? 'ink' : 'muted'} />
-          <span className="rule-cite">{r.citation}</span>
-          <span className="rule-title">{r.title}</span>
-        </div>
-        <p className="rule-reason">{d.reason}</p>
-        <p className="rule-meta">
-          Version {r.version} · effective {formatDateInt(toDateInt(r.effective_date))}
-          {r.source_url ? (
-            <>
-              {' · '}
-              <a href={r.source_url} target="_blank" rel="noopener noreferrer">
-                Primary source
-              </a>
-            </>
-          ) : (
-            ' · Synthetic firm procedure'
-          )}
-        </p>
-      </li>
-    )
-  }
-  return (
-    <Section id="rules" title="Rule-trigger breakdown" meta={<span>{applies.length} apply · {out.length} ruled out</span>}>
-      <div className="two-col rules">
-        <div>
-          <h3 className="sub">Applies</h3>
-          <ul className="rule-list">{applies.map(row)}</ul>
-        </div>
-        <div>
-          <h3 className="sub">Ruled out</h3>
-          <ul className="rule-list">{out.map(row)}</ul>
-        </div>
-      </div>
     </Section>
   )
 }
