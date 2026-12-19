@@ -34,9 +34,10 @@ export default function App() {
 
   const [intro, setIntro] = useState(shouldPlayIntro)
   const [settle, setSettle] = useState(false)
-  const endIntro = useCallback(() => {
+  // The lift already revealed the workbench; settle only softens the hard cut of a skip.
+  const endIntro = useCallback((skipped: boolean) => {
     setIntro(false)
-    setSettle(true)
+    setSettle(skipped)
   }, [])
 
   const [tab, setTab] = useState<'decision' | 'audit'>('decision')

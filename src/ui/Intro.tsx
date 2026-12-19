@@ -22,7 +22,7 @@ const OPEN_AT = 500
 const LIFT_AT = 4340
 const DONE_AT = 4940
 
-export function Intro({ onDone }: { onDone: () => void }) {
+export function Intro({ onDone }: { onDone: (skipped: boolean) => void }) {
   const [phase, setPhase] = useState<Phase>(prefersReducedMotion() ? 'open' : 'igo')
   // Timeline starts only once the wordmark face is loaded and shown (see Wordmark onReady).
   const [ready, setReady] = useState(false)
@@ -38,7 +38,7 @@ export function Intro({ onDone }: { onDone: () => void }) {
     const skip = (e: Event) => {
       e.stopPropagation()
       e.preventDefault()
-      onDone()
+      onDone(true)
     }
     window.addEventListener('keydown', skip, true)
     window.addEventListener('pointerdown', skip, true)
@@ -51,8 +51,8 @@ export function Intro({ onDone }: { onDone: () => void }) {
   useEffect(() => {
     if (!ready) return
     const timers = prefersReducedMotion()
-      ? [window.setTimeout(onDone, 400)]
-      : [window.setTimeout(() => setPhase('open'), OPEN_AT), window.setTimeout(() => setPhase('lift'), LIFT_AT), window.setTimeout(onDone, DONE_AT)]
+      ? [window.setTimeout(() => onDone(false), 400)]
+      : [window.setTimeout(() => setPhase('open'), OPEN_AT), window.setTimeout(() => setPhase('lift'), LIFT_AT), window.setTimeout(() => onDone(false), DONE_AT)]
     return () => timers.forEach(clearTimeout)
   }, [ready, onDone])
 

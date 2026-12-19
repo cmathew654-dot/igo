@@ -608,8 +608,7 @@ kbd {
   width: 100%;
   max-width: 720px;
   padding: 12px 12px 12px 16px;
-  border: 1px solid var(--rule);
-  border-left: 3px solid var(--hold-slab);
+  border: 1px solid var(--hold-slab);
   border-radius: 4px;
   background: var(--card);
   color: var(--ink);
