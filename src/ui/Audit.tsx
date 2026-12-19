@@ -120,6 +120,7 @@ export function LedgerRail({ ledger, onVerify }: { ledger: Ledger; onVerify: () 
             <span className="l-meta">
               {timeOnly(formatIsoPT(e.at_utc))} · {roleLabel(e.actor_role)} · Day {e.sim_bd}
             </span>
+            <span className="l-meta l-why">{e.rationale}</span>
             <span className="l-hash mono" title={`entry ${e.entry_hash}\nprev ${e.prev_hash}`}>
               {e.entry_hash.slice(0, 8)} <span className="muted">← {e.prev_hash.slice(0, 4)}</span>
             </span>

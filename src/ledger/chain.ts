@@ -26,8 +26,11 @@ const draftOf = (e: LedgerDraft): LedgerDraft => ({
   sim_bd: e.sim_bd,
   case_id: e.case_id,
   actor_role: e.actor_role,
+  actor_name: e.actor_name,
   action: e.action,
   outcome: e.outcome,
+  rationale: e.rationale,
+  timestamp_pt: e.timestamp_pt,
   detail: e.detail,
 })
 
@@ -55,11 +58,13 @@ export async function verifyChain(entries: LedgerEntry[]): Promise<ChainVerdict>
   return { ok: true, head_hash: prev, length: entries.length }
 }
 
-/** Changes exactly one character of the entry's action, leaving the stored hashes untouched (Tamper Test). */
+/** Changes exactly one character of the entry's rationale, leaving the stored hashes untouched (Tamper Test). */
 export function tamperOneChar(entries: LedgerEntry[], seq: number): LedgerEntry[] {
   return entries.map((e) => {
     if (e.seq !== seq) return e
-    const c = e.action[0]
-    return { ...e, action: (c === 'X' ? 'Y' : 'X') + e.action.slice(1) }
+    const c = e.rationale[0]
+    return { ...e, rationale: (c === 'X' ? 'Y' : 'X') + e.rationale.slice(1) }
   })
 }
+
+export const tamperEntryForTest = tamperOneChar

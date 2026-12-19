@@ -55,6 +55,12 @@ describe('calendar', () => {
     expect(at.after_cutoff).toBe(true)
   })
 
+  it('a 1:01 PM PT request rolls Day 0 to the next business day; 12:59 PM stays', () => {
+    expect(toIso(effectiveDay0('2026-12-16T21:01:00.000Z').day0)).toBe('2026-12-17') // 1:01 PM PST Wed
+    expect(toIso(effectiveDay0('2026-12-18T21:01:00.000Z').day0)).toBe('2026-12-21') // 1:01 PM PST Fri -> Mon
+    expect(toIso(effectiveDay0('2026-12-18T20:59:00.000Z').day0)).toBe('2026-12-18') // 12:59 PM PST Fri
+  })
+
   it('applies the 1:00 PM PT cutoff in July (PDT)', () => {
     const before = effectiveDay0('2026-07-15T19:59:00.000Z') // 12:59 PM PDT
     const at = effectiveDay0('2026-07-15T20:00:00.000Z') // 1:00 PM PDT

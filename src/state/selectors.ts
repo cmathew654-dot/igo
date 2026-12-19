@@ -1,5 +1,5 @@
 import type { CaseFixture, CaseState, DenialReason, Posture, ReleaseGate, Role } from '../types'
-import { computeObligations } from '../rules/engine'
+import { classifyCase, computeObligations } from '../rules/engine'
 
 export const RANK: Record<Role, number> = { OPS_ANALYST: 0, REGISTERED_PRINCIPAL_24: 1, CCO_COMPLIANCE: 2 }
 export const SIGNAL_UNAVAILABLE_MESSAGE = 'IDENTITY_SIGNAL_UNAVAILABLE — MANUAL_REVIEW_REQUIRED'
@@ -28,6 +28,36 @@ export function releaseGate(f: CaseFixture, s: CaseState): ReleaseGate {
   if (s.signal?.risk_band === 'HIGH' && !principalReviewed)
     blockers.push({ reason: 'GATES_OPEN', message: 'High-risk identity signal — principal review required' })
   return { allowed: blockers.length === 0, blockers }
+}
+
+export type DeskState =
+  | 'INTAKE'
+  | 'FAST_PATH_REVIEW'
+  | 'MANUAL_HOLD_PENDING'
+  | 'HOLD_ACTIVE_INIT'
+  | 'HOLD_EXT_INTERNAL'
+  | 'HOLD_EXT_AGENCY'
+  | 'EXPIRED_LOCKED'
+  | 'CLEARED_APPROVED'
+  | 'ESCALATED_BLOCKED'
+
+const HOLD_DESK: Partial<Record<CaseState['hold']['stage'], DeskState>> = {
+  AGENCY_EXTENSION: 'HOLD_EXT_AGENCY',
+  INTERNAL_EXTENSION: 'HOLD_EXT_INTERNAL',
+  INITIAL: 'HOLD_ACTIVE_INIT',
+}
+
+/** Where the case sits on the desk; first match wins. */
+export function deskState(f: CaseFixture, s: CaseState): DeskState {
+  if (s.released !== null) return 'CLEARED_APPROVED'
+  if (isExpiredLocked(s)) return 'EXPIRED_LOCKED'
+  if (s.cco_escalated_bd !== null) return 'ESCALATED_BLOCKED'
+  const hold = HOLD_DESK[s.hold.stage]
+  if (hold) return hold
+  if (s.signal === null) return 'INTAKE'
+  const cleanSignal = (s.signal.status === 'OK' || s.signal.status === 'MOCK') && s.signal.risk_band === 'LOW'
+  if (classifyCase(f, s.regime) === 'ADULT_65_PLUS_INFO_ONLY' && cleanSignal) return 'FAST_PATH_REVIEW'
+  return 'MANUAL_HOLD_PENDING'
 }
 
 export function posture(f: CaseFixture, s: CaseState): Posture {

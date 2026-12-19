@@ -178,7 +178,7 @@ function memo(ctx: DraftContext): Draft {
   const signalLine =
     !sig || sig.status === 'TIMEOUT' || sig.status === 'UNAVAILABLE'
       ? SIGNAL_UNAVAILABLE
-      : `${sig.provider}; status ${sig.status}; risk band ${sig.risk_band ?? 'none'}; explain codes: ${sig.explain_codes.join(', ') || 'none'}`
+      : `${sig.provider}; status ${sig.status}; risk band ${sig.risk_band}; explain codes: ${sig.explain_codes.join(', ') || 'none'}`
   const tc = f.trusted_contact
     ? `${f.trusted_contact.name} (${f.trusted_contact.relationship}): ${s.tc.status}` +
       (s.tc.rationale ? `. Rationale: ${s.tc.rationale}` : '') +

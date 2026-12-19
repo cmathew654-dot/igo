@@ -1,17 +1,17 @@
 import { describe, it, expect } from 'vitest'
-import type { CaseState, Regime, StampedAction } from '../types'
+import type { CaseState, Regime, ReviewerActionBody, StampedAction } from '../types'
 import { CASES } from '../fixtures/cases'
 import { initialState, reducer } from '../state/reducer'
 import { applicableRules, classifyCase, computeObligations, nextBindingDeadline, ruleDeterminations, structuringAggregate, trailingMultiple } from './engine'
 import { toIso } from './calendar'
 
 const REGIMES: Regime[] = ['DUAL_REG_BD_CA', 'BROKER_DEALER_FINRA', 'STANDALONE_RIA_CA']
-const run = (s: CaseState, ...actions: StampedAction[]) => actions.reduce(reducer, s)
+// reviewer actions here get a stock rationale; these tests are about clocks, not reasons
+const run = (s: CaseState, ...actions: Array<StampedAction | ReviewerActionBody>) =>
+  actions.reduce((st, a) => reducer(st, { rationale: 'Engine test.', ...a } as StampedAction), s)
 
 function c01WithHold(regime: Regime) {
-  let s = initialState('C01', { regime, role: 'REGISTERED_PRINCIPAL_24' })
-  s = reducer(s, { type: 'PLACE_HOLD' })
-  return s
+  return run(initialState('C01', { regime, role: 'REGISTERED_PRINCIPAL_24' }), { type: 'PLACE_HOLD' })
 }
 
 describe('engine', () => {
@@ -23,11 +23,10 @@ describe('engine', () => {
     expect(ob(s).finra2165_notify_parties.due_bd).toBe(2)
     expect(ob(s).finra2165_hold_expiry.due_bd).toBe(15)
     expect(toIso(ob(s).finra2165_hold_expiry.due_date!)).toBe('2027-01-11')
-    s = reducer(s, { type: 'EXTEND_INTERNAL_REVIEW' })
+    s = run(s, { type: 'EXTEND_INTERNAL_REVIEW' })
     expect(ob(s).finra2165_hold_expiry.due_bd).toBe(25)
     expect(toIso(ob(s).finra2165_hold_expiry.due_date!)).toBe('2027-01-26')
-    s = reducer(s, { type: 'LOG_AGENCY_REPORT', agency: 'APS' })
-    s = reducer(s, { type: 'EXTEND_AGENCY_REPORTED' })
+    s = run(s, { type: 'LOG_AGENCY_REPORT', agency: 'APS' }, { type: 'EXTEND_AGENCY_REPORTED' })
     expect(ob(s).finra2165_hold_expiry.due_bd).toBe(55)
     expect(toIso(ob(s).finra2165_hold_expiry.due_date!)).toBe('2027-03-10')
   })

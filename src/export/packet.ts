@@ -24,8 +24,18 @@ export interface ExamPacket {
   rule_matrix: Array<{ citation: string; version: string; effective_date: string; applies_to: string[]; source_url: string; summary: string }>
   statutory_timeline: Array<{ id: string; label: string; citation: string; due_bd: number | null; due_date_pt: string | null; status: ObligationStatus }>
   trusted_contact_disposition: { on_file: string | null; status: string; rationale: string | null; by: Role | null; sim_bd: number | null }
-  signal_snapshot: { provider: string; status: string; risk_band: string | null; explain_codes: string[] } | { status: typeof SIGNAL_UNAVAILABLE }
-  approvals: Array<{ seq: number; action: string; role: Role; outcome: string; sim_bd: number; at_pt: string }>
+  signal_snapshot: { provider: string; status: string; risk_band: string; explain_codes: string[] } | { status: typeof SIGNAL_UNAVAILABLE }
+  approvals: Array<{
+    seq: number
+    action: string
+    role: Role
+    actor_name: string
+    outcome: string
+    rationale: string
+    sim_bd: number
+    at_pt: string
+    timestamp_pt: string
+  }>
   ledger_summary: { length: number; root_sha256: string | null; verdict: ChainVerdict }
 }
 
@@ -75,14 +85,26 @@ export function buildExamPacket(
         : { provider: sig.provider, status: sig.status, risk_band: sig.risk_band, explain_codes: sig.explain_codes },
     approvals: ledger
       .filter((e) => isApproval(e.action))
-      .map((e) => ({ seq: e.seq, action: e.action, role: e.actor_role, outcome: e.outcome, sim_bd: e.sim_bd, at_pt: formatIsoPT(e.at_utc) })),
+      .map((e) => ({
+        seq: e.seq,
+        action: e.action,
+        role: e.actor_role,
+        actor_name: e.actor_name,
+        outcome: e.outcome,
+        rationale: e.rationale,
+        sim_bd: e.sim_bd,
+        at_pt: formatIsoPT(e.at_utc),
+        timestamp_pt: e.timestamp_pt,
+      })),
     ledger_summary: { length: ledger.length, root_sha256: ledger[ledger.length - 1]?.entry_hash ?? null, verdict: input.verdict },
   }
 }
 
 export const packetToJson = (packet: ExamPacket): string => JSON.stringify(packet, null, 2)
 
-const CSV_HEADER = ['seq', 'at_pt', 'sim_bd', 'case_id', 'actor_role', 'action', 'outcome', 'detail_json', 'prev_hash', 'entry_hash']
+const CSV_HEADER = [
+  'seq', 'at_pt', 'sim_bd', 'case_id', 'actor_role', 'actor_name', 'action', 'outcome', 'rationale', 'timestamp_pt', 'detail_json', 'prev_hash', 'entry_hash',
+]
 
 const cell = (v: string | number) => {
   const t = String(v)
@@ -92,7 +114,10 @@ const cell = (v: string | number) => {
 /** RFC 4180: CRLF line endings, fields with comma/quote/newline quoted, inner quotes doubled. */
 export function ledgerToCsv(entries: LedgerEntry[]): string {
   const rows = entries.map((e) =>
-    [e.seq, formatIsoPT(e.at_utc), e.sim_bd, e.case_id, e.actor_role, e.action, e.outcome, JSON.stringify(e.detail), e.prev_hash, e.entry_hash].map(cell).join(','),
+    [
+      e.seq, formatIsoPT(e.at_utc), e.sim_bd, e.case_id, e.actor_role, e.actor_name, e.action, e.outcome,
+      e.rationale, e.timestamp_pt, JSON.stringify(e.detail), e.prev_hash, e.entry_hash,
+    ].map(cell).join(','),
   )
   return [CSV_HEADER.join(','), ...rows].join('\r\n') + '\r\n'
 }

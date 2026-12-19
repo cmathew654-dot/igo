@@ -70,7 +70,7 @@ export interface IdentitySignalRequest {
 export type SignalStatus = 'MOCK' | 'OK' | 'TIMEOUT' | 'UNAVAILABLE'
 
 export interface IdentitySignalFields {
-  risk_band: 'LOW' | 'MEDIUM' | 'HIGH' | null
+  risk_band: 'LOW' | 'MEDIUM' | 'HIGH' | 'UNKNOWN'
   phone_tenure_days: number | null
   email_age_days: number | null
   carrier_swap_flag: boolean | null
@@ -198,6 +198,7 @@ export type DenialReason =
   | 'TAMPER_DETECTED'
   | 'RULE_NOT_APPLICABLE'
   | 'ALREADY_DONE'
+  | 'RATIONALE_REQUIRED'
 
 export interface ReleaseGate {
   allowed: boolean
@@ -208,13 +209,14 @@ export interface ReleaseGate {
 
 export type Agency = 'APS' | 'DFPI' | 'LAW_ENFORCEMENT' | 'COURT'
 
-export type ReviewerAction =
+/** A reviewer action before its rationale is attached. */
+export type ReviewerActionBody =
   | { type: 'ACK_RULE'; rule_id: RuleId }
   | { type: 'CLEAR_GATE'; gate_id: string; note?: string }
   | { type: 'PLACE_HOLD' }
   | { type: 'NOTIFY_AUTHORIZED_PARTIES' }
   | { type: 'NOTIFY_TRUSTED_CONTACT' }
-  | { type: 'SUPPRESS_TC_NOTICE'; rationale: string }
+  | { type: 'SUPPRESS_TC_NOTICE' } // rationale must be typed by the person (>= 20 chars)
   | { type: 'EXTEND_INTERNAL_REVIEW' } // FINRA 2165 +10 bd
   | { type: 'LOG_AGENCY_REPORT'; agency: Agency }
   | { type: 'EXTEND_AGENCY_REPORTED' } // FINRA 2165 +30 bd, requires a logged agency report
@@ -222,6 +224,9 @@ export type ReviewerAction =
   | { type: 'FILE_WRITTEN_REPORT' } // CA 15630.2(b)(1): written report to APS + law enforcement + DFPI within 2 working days of a phone report
   | { type: 'CCO_ESCALATE' }
   | { type: 'APPROVE_RELEASE' }
+
+/** Every reviewer action carries a rationale; a blank one is denied RATIONALE_REQUIRED. */
+export type ReviewerAction = ReviewerActionBody & { rationale: string }
 
 export type Action =
   | { type: 'LOAD_CASE'; case_id: CaseId }
@@ -244,8 +249,11 @@ export interface LedgerDraft {
   sim_bd: number
   case_id: CaseId
   actor_role: Role
+  actor_name: string // synthetic person for the role, or 'Mock identity adapter'
   action: string // Action['type']
   outcome: 'APPLIED' | 'DENIED'
+  rationale: string // never empty; system actions get an auto rationale
+  timestamp_pt: string // formatIsoPT(at_utc), e.g. 'Wed Dec 16, 2026 · 2:10 PM PT'
   detail: Record<string, string | number | boolean | null>
 }
 

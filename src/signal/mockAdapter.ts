@@ -3,7 +3,7 @@ import { CASES } from '../fixtures/cases'
 
 const PROVIDER = 'SentiLink (mock adapter)'
 const OFFLINE_FIELDS: IdentitySignalFields = {
-  risk_band: null,
+  risk_band: 'UNKNOWN',
   phone_tenure_days: null,
   email_age_days: null,
   carrier_swap_flag: null,
@@ -15,7 +15,7 @@ const OFFLINE_FIELDS: IdentitySignalFields = {
   synthetic_id_score: null,
   explain_codes: ['ADAPTER_TIMEOUT'],
 }
-const LATENCY_MS = { ANOMALY: 412, CLEAN: 238, OFFLINE: 3000 } as const
+const LATENCY_MS = { ANOMALY: 412, CLEAN: 238, OFFLINE: 2500 } as const
 
 /** Deterministic stand-in for the identity signal; resolves at once (latency is reported, never waited). */
 export const mockAdapter: IdentitySignalAdapter = {

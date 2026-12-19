@@ -1,5 +1,6 @@
 import type { CaseId, CaseState, DenialReason, LedgerDraft, Regime, ReviewerAction, Role, StampedAction } from '../types'
-import { CASES } from '../fixtures/cases'
+import { ACTOR_NAMES, CASES, SIGNAL_ACTOR_NAME } from '../fixtures/cases'
+import { formatIsoPT } from '../format'
 import { applicableRules, classifyCase, holdClocks, regimeRails } from '../rules/engine'
 import { STATUTES } from '../rules/statutes'
 import { RANK, isExpiredLocked, releaseGate } from './selectors'
@@ -8,6 +9,22 @@ const EPOCH = '1970-01-01T00:00:00.000Z'
 /** Firm WSP control (not rule text): a suppressed Trusted Contact notice needs a written rationale. */
 const MIN_RATIONALE_CHARS = 20
 const P2165 = STATUTES.FINRA_2165.params
+
+/** Canned reason per reviewer action. The Trusted Contact suppression has none: the person must write it. */
+export const DEFAULT_RATIONALE: Record<Exclude<ReviewerAction['type'], 'SUPPRESS_TC_NOTICE'>, string> = {
+  ACK_RULE: 'Read the rule and confirmed it applies to this request.',
+  CLEAR_GATE: 'Completed the required check and recorded the result.',
+  PLACE_HOLD: 'Reasonable belief of financial exploitation; holding the disbursement while we review.',
+  NOTIFY_AUTHORIZED_PARTIES: 'Told the account parties about the hold as the rule requires.',
+  NOTIFY_TRUSTED_CONTACT: 'Told the Trusted Contact on file about the hold.',
+  EXTEND_INTERNAL_REVIEW: 'Internal review supports the exploitation concern; extending the hold.',
+  LOG_AGENCY_REPORT: 'Reported the matter to the agency.',
+  EXTEND_AGENCY_REPORTED: 'Agency report is on file and review continues; extending the hold.',
+  LOG_CA_AGENCY_EXTENSION_REQUEST: 'The agency asked us to keep the delay in place.',
+  FILE_WRITTEN_REPORT: 'Filed the written report that follows the phone report.',
+  CCO_ESCALATE: 'Escalated to the CCO for a decision on the hold.',
+  APPROVE_RELEASE: 'Every required check is complete; approving the release.',
+}
 
 export function initialState(case_id: CaseId, opts: { regime?: Regime; role?: Role; at_utc?: string } = {}): CaseState {
   const regime = opts.regime ?? 'DUAL_REG_BD_CA'
@@ -33,7 +50,19 @@ export function initialState(case_id: CaseId, opts: { regime?: Regime; role?: Ro
     tampered: false,
     released: null,
     log: [
-      { seq: 0, at_utc: opts.at_utc ?? EPOCH, sim_bd: 0, case_id, actor_role: role, action: 'CASE_OPENED', outcome: 'APPLIED', detail: { title: f.title, regime } },
+      {
+        seq: 0,
+        at_utc: opts.at_utc ?? EPOCH,
+        sim_bd: 0,
+        case_id,
+        actor_role: role,
+        actor_name: ACTOR_NAMES[role],
+        action: 'CASE_OPENED',
+        outcome: 'APPLIED',
+        rationale: `Case opened for review: ${f.title}.`,
+        timestamp_pt: formatIsoPT(opts.at_utc ?? EPOCH),
+        detail: { title: f.title, regime },
+      },
     ],
     last_denial: null,
   }
@@ -44,17 +73,37 @@ function withClocks(s: CaseState): CaseState {
   return { ...s, hold: { ...s.hold, ...holdClocks(cls, s.regime, s.hold, s.ca_extension_requested_by !== null) } }
 }
 
-function append(s: CaseState, a: StampedAction, outcome: LedgerDraft['outcome'], detail: LedgerDraft['detail']): LedgerDraft[] {
+function append(
+  s: CaseState,
+  a: StampedAction,
+  outcome: LedgerDraft['outcome'],
+  detail: LedgerDraft['detail'],
+  rationale: string,
+  actor_name = ACTOR_NAMES[s.role],
+): LedgerDraft[] {
+  const at_utc = a.at_utc ?? EPOCH
   return [
     ...s.log,
-    { seq: s.log.length, at_utc: a.at_utc ?? EPOCH, sim_bd: s.scrub_bd, case_id: s.case_id, actor_role: s.role, action: a.type, outcome, detail },
+    {
+      seq: s.log.length,
+      at_utc,
+      sim_bd: s.scrub_bd,
+      case_id: s.case_id,
+      actor_role: s.role,
+      actor_name,
+      action: a.type,
+      outcome,
+      rationale,
+      timestamp_pt: formatIsoPT(at_utc),
+      detail,
+    },
   ]
 }
 
 function detailOf(a: StampedAction): LedgerDraft['detail'] {
   const d: LedgerDraft['detail'] = {}
   for (const [k, v] of Object.entries(a)) {
-    if (k === 'type' || k === 'at_utc') continue
+    if (k === 'type' || k === 'at_utc' || k === 'rationale') continue
     if (k === 'response') {
       const r = a.type === 'SIGNAL_RECEIVED' ? a.response : null
       if (r) Object.assign(d, { provider: r.provider, status: r.status, risk_band: r.risk_band, request_id: r.request_id })
@@ -171,11 +220,15 @@ const isReviewer = (a: StampedAction): a is ReviewerAction & { at_utc?: string }
 
 export function reducer(s: CaseState, a: StampedAction): CaseState {
   if (isReviewer(a)) {
-    const r = review(s, a)
+    const why = a.rationale.trim()
+    const reviewed = review(s, a)
+    // precedence: role first, then a blank rationale, then the action's own rules
+    const r = !why && !('deny' in reviewed && reviewed.deny === 'ROLE_NOT_AUTHORIZED') ? deny('RATIONALE_REQUIRED', 'Write a reason for this action.') : reviewed
     if ('deny' in r) {
-      return { ...s, log: append(s, a, 'DENIED', { ...detailOf(a), reason: r.deny }), last_denial: { action: a.type, reason: r.deny, message: r.message } }
+      const logged = why || `No rationale given; denied ${r.deny}.`
+      return { ...s, log: append(s, a, 'DENIED', { ...detailOf(a), reason: r.deny }, logged), last_denial: { action: a.type, reason: r.deny, message: r.message } }
     }
-    return { ...r.next, log: append(s, a, 'APPLIED', detailOf(a)), last_denial: null }
+    return { ...r.next, log: append(s, a, 'APPLIED', detailOf(a), why), last_denial: null }
   }
   switch (a.type) {
     case 'LOAD_CASE':
@@ -192,13 +245,15 @@ export function reducer(s: CaseState, a: StampedAction): CaseState {
       const f = CASES[s.case_id]
       const next = { ...s, regime: a.regime }
       const basis = s.hold.stage === 'NONE' ? s.hold.basis : applicableRules(f, a.regime)
-      return { ...withClocks({ ...next, hold: { ...s.hold, basis } }), log: append(s, a, 'APPLIED', detailOf(a)) }
+      return { ...withClocks({ ...next, hold: { ...s.hold, basis } }), log: append(s, a, 'APPLIED', detailOf(a), `Regulatory regime set to ${a.regime}.`) }
     }
     case 'SET_ADAPTER_MODE':
-      return { ...s, adapter_mode: a.mode, signal: null, log: append(s, a, 'APPLIED', detailOf(a)) }
-    case 'SIGNAL_RECEIVED':
-      return { ...s, signal: a.response, log: append(s, a, 'APPLIED', detailOf(a)) }
+      return { ...s, adapter_mode: a.mode, signal: null, log: append(s, a, 'APPLIED', detailOf(a), `Identity signal adapter switched to ${a.mode}.`) }
+    case 'SIGNAL_RECEIVED': {
+      const why = `Identity signal returned status ${a.response.status}, risk band ${a.response.risk_band}.`
+      return { ...s, signal: a.response, log: append(s, a, 'APPLIED', detailOf(a), why, SIGNAL_ACTOR_NAME) }
+    }
     case 'TOGGLE_STRUCTURING':
-      return { ...s, structuring_on: a.on, log: append(s, a, 'APPLIED', detailOf(a)) }
+      return { ...s, structuring_on: a.on, log: append(s, a, 'APPLIED', detailOf(a), `Structuring view turned ${a.on ? 'on' : 'off'}.`) }
   }
 }

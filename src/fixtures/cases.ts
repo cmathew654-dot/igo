@@ -1,6 +1,14 @@
-import type { CaseFixture, CaseId, IdentitySignalFields } from '../types'
+import type { CaseFixture, CaseId, IdentitySignalFields, Role } from '../types'
 
 // Synthetic cases. Every name, entity and number is invented. PT in December = UTC-8.
+
+/** Synthetic reviewer for each role, stamped on every ledger entry. */
+export const ACTOR_NAMES: Record<Role, string> = {
+  OPS_ANALYST: 'Dana Whitfield',
+  REGISTERED_PRINCIPAL_24: 'Marcus Ilunga',
+  CCO_COMPLIANCE: 'Ruth Okafor',
+}
+export const SIGNAL_ACTOR_NAME = 'Mock identity adapter'
 
 const CLEAN_FIELDS: IdentitySignalFields = {
   risk_band: 'LOW',
@@ -274,7 +282,6 @@ const C04: CaseFixture = {
   crm_notes: [{ at_utc: '2026-11-06T18:00:00.000Z', text: 'Clients closing on a home purchase in mid-December; will wire the down payment to escrow.' }],
   gates: [
     { id: 'escrow_callback', label: 'Verified callback to the escrow office', kind: 'CALLBACK', min_role: 'OPS_ANALYST' },
-    { id: 'wire_instructions_match', label: 'Wire instructions match the escrow letter', kind: 'ATTESTATION', min_role: 'OPS_ANALYST' },
   ],
   structuring: null,
   signal_request: {

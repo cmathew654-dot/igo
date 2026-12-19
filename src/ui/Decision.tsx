@@ -4,6 +4,7 @@ import { formatDateInt, formatIsoPT } from '../format'
 import { HOLIDAYS, addBusinessDays } from '../rules/calendar'
 import { STATUTES } from '../rules/statutes'
 import { RANK, isExpiredLocked } from '../state/selectors'
+import { DEFAULT_RATIONALE as WHY } from '../state/reducer'
 import { DRAFT_BANNER, DRAFT_KINDS, renderDraft, type DraftKind } from '../drafts/templates'
 import { downloadText } from '../export/download'
 import { Check, Dot, Section, type Tone } from './controls'
@@ -33,7 +34,7 @@ export function Gates({ v, dispatch }: { v: View; dispatch: Dispatch }) {
                 data-cleared={!!c}
                 aria-pressed={!!c}
                 disabled={!!c}
-                onClick={() => dispatch({ type: 'CLEAR_GATE', gate_id: g.id })}
+                onClick={() => dispatch({ type: 'CLEAR_GATE', gate_id: g.id, rationale: WHY.CLEAR_GATE })}
               >
                 <Check on={!!c} />
                 <span className="gate-label">{g.label}</span>
@@ -70,7 +71,7 @@ export function Release({ v, dispatch, head }: { v: View; dispatch: Dispatch; he
           data-testid="release-button"
           data-unlocked={gate.allowed && !s.released}
           disabled={!gate.allowed || s.released !== null}
-          onClick={() => dispatch({ type: 'APPROVE_RELEASE' })}
+          onClick={() => dispatch({ type: 'APPROVE_RELEASE', rationale: WHY.APPROVE_RELEASE })}
         >
           {f.release_label}
         </button>
@@ -181,7 +182,7 @@ export function Clock({ v, dispatch }: { v: View; dispatch: Dispatch }) {
   const agencies: Agency[] = ['APS', 'LAW_ENFORCEMENT', 'DFPI']
   const extSub = both ? <span className="btn-sub">Moves the FINRA clock only</span> : null
   const caExtButton = rails.ca && (
-    <button type="button" className="btn" data-testid="btn-ca-ext" onClick={() => dispatch({ type: 'LOG_CA_AGENCY_EXTENSION_REQUEST', agency: 'APS' })}>
+    <button type="button" className="btn" data-testid="btn-ca-ext" onClick={() => dispatch({ type: 'LOG_CA_AGENCY_EXTENSION_REQUEST', agency: 'APS', rationale: WHY.LOG_CA_AGENCY_EXTENSION_REQUEST })}>
       Log agency extension request → {caMax} bd
       <span className="btn-sub">{s.ca_extension_requested_by ? `Requested by ${s.ca_extension_requested_by}` : 'APS, law enforcement or the DFPI asks'}</span>
     </button>
@@ -272,16 +273,16 @@ export function Clock({ v, dispatch }: { v: View; dispatch: Dispatch }) {
       {obligations.length > 0 && (<>
       <h3 className="sub sub-gap">Hold controls</h3>
       <div className="controls">
-        <button type="button" className="btn" data-testid="btn-place-hold" onClick={() => dispatch({ type: 'PLACE_HOLD' })}>
+        <button type="button" className="btn" data-testid="btn-place-hold" onClick={() => dispatch({ type: 'PLACE_HOLD', rationale: WHY.PLACE_HOLD })}>
           Place hold
           <span className="btn-sub">{placed ? `Placed Day ${h.placed_bd}` : 'Principal or CCO'}</span>
         </button>
-        <button type="button" className="btn" data-testid="btn-notify-parties" onClick={() => dispatch({ type: 'NOTIFY_AUTHORIZED_PARTIES' })}>
+        <button type="button" className="btn" data-testid="btn-notify-parties" onClick={() => dispatch({ type: 'NOTIFY_AUTHORIZED_PARTIES', rationale: WHY.NOTIFY_AUTHORIZED_PARTIES })}>
           Notify authorized parties
           <span className="btn-sub">{s.parties_notified_bd !== null ? `Sent Day ${s.parties_notified_bd}` : 'Within 2 bd of the hold'}</span>
         </button>
         {v.f.trusted_contact && (
-          <button type="button" className="btn" data-testid="btn-notify-tc" onClick={() => dispatch({ type: 'NOTIFY_TRUSTED_CONTACT' })}>
+          <button type="button" className="btn" data-testid="btn-notify-tc" onClick={() => dispatch({ type: 'NOTIFY_TRUSTED_CONTACT', rationale: WHY.NOTIFY_TRUSTED_CONTACT })}>
             Notify Trusted Contact
             <span className="btn-sub">{s.tc.status === 'PENDING' ? v.f.trusted_contact.name : s.tc.status === 'NOTIFIED' ? `Notified Day ${s.tc.sim_bd}` : 'Suppressed'}</span>
           </button>
@@ -290,19 +291,19 @@ export function Clock({ v, dispatch }: { v: View; dispatch: Dispatch }) {
           type="button"
           className="btn"
           data-testid="btn-notify-agencies"
-          onClick={() => agencies.forEach((agency) => dispatch({ type: 'LOG_AGENCY_REPORT', agency }))}
+          onClick={() => agencies.forEach((agency) => dispatch({ type: 'LOG_AGENCY_REPORT', agency, rationale: WHY.LOG_AGENCY_REPORT }))}
         >
           Notify APS · law enforcement · DFPI
           <span className="btn-sub">{s.agency_reports.length ? `${s.agency_reports.length} reports logged` : 'Logs three reports'}</span>
         </button>
         {rails.ca && (
-          <button type="button" className="btn" data-testid="btn-written-report" onClick={() => dispatch({ type: 'FILE_WRITTEN_REPORT' })}>
+          <button type="button" className="btn" data-testid="btn-written-report" onClick={() => dispatch({ type: 'FILE_WRITTEN_REPORT', rationale: WHY.FILE_WRITTEN_REPORT })}>
             File written report (CA)
             <span className="btn-sub">{s.written_report_filed_bd !== null ? `Filed Day ${s.written_report_filed_bd}` : '§ 15630.2(b)(1)'}</span>
           </button>
         )}
         {rails.finra && (
-          <button type="button" className="btn" data-testid="btn-extend-10" onClick={() => dispatch({ type: 'EXTEND_INTERNAL_REVIEW' })}>
+          <button type="button" className="btn" data-testid="btn-extend-10" onClick={() => dispatch({ type: 'EXTEND_INTERNAL_REVIEW', rationale: WHY.EXTEND_INTERNAL_REVIEW })}>
             Apply +10d internal review
             {extSub}
           </button>
@@ -313,8 +314,8 @@ export function Clock({ v, dispatch }: { v: View; dispatch: Dispatch }) {
             className="btn"
             data-testid="btn-agency-30"
             onClick={() => {
-              dispatch({ type: 'LOG_AGENCY_REPORT', agency: 'APS' })
-              dispatch({ type: 'EXTEND_AGENCY_REPORTED' })
+              dispatch({ type: 'LOG_AGENCY_REPORT', agency: 'APS', rationale: WHY.LOG_AGENCY_REPORT })
+              dispatch({ type: 'EXTEND_AGENCY_REPORTED', rationale: WHY.EXTEND_AGENCY_REPORTED })
             }}
           >
             Log APS/DFPI report (+30d)
@@ -322,7 +323,7 @@ export function Clock({ v, dispatch }: { v: View; dispatch: Dispatch }) {
           </button>
         )}
         {!finraLonger && caExtButton}
-        <button type="button" className="btn" data-testid="btn-cco-escalate" onClick={() => dispatch({ type: 'CCO_ESCALATE' })}>
+        <button type="button" className="btn" data-testid="btn-cco-escalate" onClick={() => dispatch({ type: 'CCO_ESCALATE', rationale: WHY.CCO_ESCALATE })}>
           CCO escalate
           <span className="btn-sub">{s.cco_escalated_bd !== null ? `Escalated Day ${s.cco_escalated_bd}` : 'CCO only'}</span>
         </button>
