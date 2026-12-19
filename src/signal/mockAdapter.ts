@@ -1,0 +1,34 @@
+import type { IdentitySignalAdapter, IdentitySignalFields, IdentitySignalResponse } from '../types'
+import { CASES } from '../fixtures/cases'
+
+const PROVIDER = 'SentiLink (mock adapter)'
+const OFFLINE_FIELDS: IdentitySignalFields = {
+  risk_band: null,
+  phone_tenure_days: null,
+  email_age_days: null,
+  carrier_swap_flag: null,
+  voip_flag: null,
+  sim_swap_indicator: null,
+  device_geo_mismatch: null,
+  beneficiary_entity_match: null,
+  trusted_contact_risk_overlap: null,
+  synthetic_id_score: null,
+  explain_codes: ['ADAPTER_TIMEOUT'],
+}
+const LATENCY_MS = { ANOMALY: 412, CLEAN: 238, OFFLINE: 3000 } as const
+
+/** Deterministic stand-in for the identity signal; resolves at once (latency is reported, never waited). */
+export const mockAdapter: IdentitySignalAdapter = {
+  provider: PROVIDER,
+  async request(req, mode): Promise<IdentitySignalResponse> {
+    const fields = mode === 'OFFLINE' ? OFFLINE_FIELDS : CASES[req.case_id].signal_payloads[mode]
+    return {
+      ...fields,
+      explain_codes: [...fields.explain_codes],
+      provider: PROVIDER,
+      status: mode === 'OFFLINE' ? 'TIMEOUT' : 'MOCK',
+      latency_ms: LATENCY_MS[mode],
+      request_id: req.request_id,
+    }
+  },
+}

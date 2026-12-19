@@ -1,0 +1,137 @@
+import type { RuleId, StatuteRule } from '../types'
+
+// Every statutory clock number lives in these params and nowhere else.
+// Reconciled with research/statute-verification.md (primary sources retrieved 2026-12-18).
+export const RULESET_VERSION = '2026-12-18'
+
+export const STATUTES: Record<RuleId, StatuteRule> = {
+  FINRA_2165: {
+    id: 'FINRA_2165',
+    version: '2022-03-17',
+    citation: 'FINRA Rule 2165',
+    title: 'Financial Exploitation of Specified Adults',
+    jurisdiction: 'FINRA',
+    applies_to: ['BROKER_DEALER'],
+    effective_date: '2022-03-17',
+    source_url: 'https://www.finra.org/rules-guidance/rulebooks/finra-rules/2165',
+    verified_on: '2026-12-18',
+    params: { notify_bd: 2, initial_hold_bd: 15, internal_review_ext_bd: 10, agency_reported_ext_bd: 30, max_total_bd: 55 },
+    summary:
+      'A FINRA member may place a temporary hold on a disbursement or a securities transaction in the account of a Specified Adult (65 or older, or 18 or older and reasonably believed to have a mental or physical impairment) when it reasonably believes financial exploitation has occurred, is occurring, has been attempted or will be attempted. Within 2 business days of placing the hold it notifies all parties authorized on the account and the Trusted Contact. The hold expires after 15 business days. The firm may extend it 10 business days when its internal review supports the belief, and a further 30 business days when it has also reported to a state regulator, agency or court (Regulatory Notice 22-05). The rule does not define "business day"; this app uses the NYSE calendar.',
+    exceptions: [
+      'Rule 2165(b)(1)(B): no notice to an authorized party or Trusted Contact who is unavailable or reasonably believed to be engaged in the exploitation.',
+      'Firm WSP practice, not the rule text: a suppressed notice needs a written rationale of at least 20 characters from a principal or the CCO. Rule 2165(d) does not expressly require one.',
+      'A state regulator, agency or court may terminate or extend the hold.',
+    ],
+  },
+  FINRA_4512: {
+    id: 'FINRA_4512',
+    version: '2018-02-05',
+    citation: 'FINRA Rule 4512(a)(1)(F)',
+    title: 'Customer Account Information: Trusted Contact Person',
+    jurisdiction: 'FINRA',
+    applies_to: ['BROKER_DEALER'],
+    effective_date: '2018-02-05',
+    source_url: 'https://www.finra.org/rules-guidance/rulebooks/finra-rules/4512',
+    verified_on: '2026-12-18',
+    params: { retention_years_after_update: 6, retention_years_after_close: 6 },
+    summary:
+      'The firm makes reasonable efforts to obtain the name and contact details of a Trusted Contact Person (18 or older) for each non-institutional account, and discloses in writing that it may contact that person about possible financial exploitation. Each superseded version of the account information is kept 6 years after the update, and the last version 6 years after the account closes (Supplementary Material .01).',
+    exceptions: ['A missing Trusted Contact does not stop the firm from opening or keeping the account if it made reasonable efforts to get one.'],
+  },
+  FINRA_4511_SEA_17A4: {
+    id: 'FINRA_4511_SEA_17A4',
+    version: '2023-01-03',
+    citation: 'FINRA Rule 4511; SEA Rule 17a-4',
+    title: 'Books and Records',
+    jurisdiction: 'SEC',
+    applies_to: ['BROKER_DEALER'],
+    effective_date: '2023-01-03',
+    source_url: 'https://www.finra.org/rules-guidance/rulebooks/finra-rules/4511',
+    verified_on: '2026-12-18',
+    params: { retention_years_floor: 6 },
+    summary:
+      'Rule 2165(d) records (the hold, the reasonable-belief finding, who authorized it, the notices, the internal review and the reasons for any extension) state no retention period, so the FINRA 4511(b) 6-year floor applies. Production storage must meet SEA Rule 17a-4(f): either WORM or a time-stamped audit-trail system. This prototype only simulates an append-only SHA-256 chain in memory.',
+    exceptions: [],
+  },
+  CA_WIC_15630_2: {
+    id: 'CA_WIC_15630_2',
+    version: '2023-01-01',
+    citation: 'Cal. Welf. & Inst. Code § 15630.2',
+    title: 'Broker-dealer and investment adviser reporting and transaction delay (SB 496)',
+    jurisdiction: 'CA',
+    applies_to: ['BROKER_DEALER', 'INVESTMENT_ADVISER'],
+    effective_date: '2020-01-01',
+    source_url: 'https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=WIC&sectionNum=15630.2',
+    verified_on: '2026-12-18',
+    params: { notify_parties_bd: 2, notify_agencies_bd: 2, written_report_wd: 2, initial_delay_bd: 15, agency_ext_max_bd: 25 },
+    summary:
+      'Broker-dealers and investment advisers are mandated reporters of suspected financial abuse of an elder (65 or older, CA resident) or dependent adult. They report by phone or confidential internet tool immediately, or as soon as practicably possible; a phone report is followed within 2 working days by a written report to county APS, local law enforcement and the DFPI. A firm may delay a disbursement or transaction when its internal review supports a reasonable belief of abuse. Within 2 business days of the delay it gives written notice to the parties authorized on the account and notifies APS, law enforcement and the DFPI. The delay expires 15 business days after it started, or up to 25 business days if APS, law enforcement or the DFPI asks for an extension. A court may extend it further; this app does not model court orders.',
+    exceptions: [
+      'The firm can never extend the delay on its own; only an APS, law enforcement or DFPI request (to 25 business days) or a court order can.',
+      'No written notice to a party reasonably believed to be engaged in the abuse.',
+      'Early release requires consulting APS, law enforcement and the DFPI and receiving no objection.',
+      'Notice to a Trusted Contact is permitted, not required, unless that person is suspected (subd. (h)(1)).',
+    ],
+  },
+  CA_WIC_15630_1: {
+    id: 'CA_WIC_15630_1',
+    version: '2018-01-01',
+    citation: 'Cal. Welf. & Inst. Code § 15630.1',
+    title: 'Financial Elder Abuse Reporting Act (banks and credit unions)',
+    jurisdiction: 'CA',
+    applies_to: ['FINANCIAL_INSTITUTION'],
+    effective_date: '2018-01-01',
+    source_url: 'https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=WIC&sectionNum=15630.1',
+    verified_on: '2026-12-18',
+    params: { soc342_wd: 2 },
+    summary:
+      'Covers officers and employees of FDIC depository institutions, their institution-affiliated parties and credit unions only. They report suspected financial abuse to county APS or local law enforcement immediately, with a written SOC 342 within 2 working days of a phone report. A non-bank broker-dealer or investment adviser reports under § 15630.2(b) instead, so this app never applies this section.',
+    exceptions: [],
+  },
+  SEC_REG_S_ID: {
+    id: 'SEC_REG_S_ID',
+    version: '2013-05-20',
+    citation: 'SEC Regulation S-ID, 17 CFR 248.201',
+    title: 'Identity Theft Red Flags',
+    jurisdiction: 'SEC',
+    applies_to: ['BROKER_DEALER', 'INVESTMENT_ADVISER'],
+    effective_date: '2013-05-20',
+    source_url: 'https://www.ecfr.gov/current/title-17/section-248.201',
+    verified_on: '2026-12-18',
+    params: {},
+    summary:
+      'SEC-registered broker-dealers and investment advisers that keep covered accounts run a written program to detect and respond to identity theft red flags. Appendix A lists a request for new access to an account shortly after a change of address; the firm program here treats a contact change followed by a transfer the same way.',
+    exceptions: [],
+  },
+  FIRM_ESTATE_PROCEDURE: {
+    id: 'FIRM_ESTATE_PROCEDURE',
+    version: 'synthetic-1',
+    citation: 'Firm estate-servicing procedure (synthetic)',
+    title: 'Deceased-owner account procedure (synthetic firm policy)',
+    jurisdiction: 'FIRM_POLICY',
+    applies_to: ['FIRM'],
+    effective_date: '2026-01-01',
+    source_url: '',
+    verified_on: '2026-12-18',
+    params: {},
+    summary:
+      'Synthetic firm procedure for this prototype. The account is frozen on notice of death. Nothing is distributed until the death certificate, letters testamentary and claim form are on file and counsel has reviewed any conflict between a will and the beneficiary designation.',
+    exceptions: [],
+  },
+  FIRM_ATO_PROCEDURE: {
+    id: 'FIRM_ATO_PROCEDURE',
+    version: 'synthetic-1',
+    citation: 'Firm account-takeover procedure (synthetic)',
+    title: 'Account takeover hold procedure (synthetic firm policy)',
+    jurisdiction: 'FIRM_POLICY',
+    applies_to: ['FIRM'],
+    effective_date: '2026-01-01',
+    source_url: '',
+    verified_on: '2026-12-18',
+    params: {},
+    summary:
+      'Synthetic firm procedure for this prototype. An outbound transfer that follows a recent change of contact details is held until the client is reached on the prior verified phone, signatures are verified and a principal reviews the case.',
+    exceptions: [],
+  },
+}

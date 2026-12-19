@@ -170,8 +170,17 @@ export type HoldStage = 'NONE' | 'INITIAL' | 'INTERNAL_EXTENSION' | 'AGENCY_EXTE
 export interface HoldState {
   stage: HoldStage
   placed_bd: number | null
-  expires_bd: number | null // derived EXPIRED_LOCKED when scrub_bd > expires_bd and not escalated/released
+  expires_bd: number | null // binding (earliest) expiry across rails; EXPIRED_LOCKED when scrub_bd > expires_bd and not escalated/released
+  finra_expires_bd: number | null // FINRA 2165 clock alone (null when the regime has no FINRA rail)
+  ca_expires_bd: number | null // CA WIC 15630.2 delay clock alone (null when the regime has no CA rail)
   basis: RuleId[]
+}
+
+/** Every rule the engine considered for a case, including the ones it ruled out and why (rule-trigger breakdown). */
+export interface RuleDetermination {
+  rule_id: RuleId
+  applies: boolean
+  reason: string // plain English, e.g. 'Not applicable: client is 54 with no impairment flag, so not a Specified Adult'
 }
 
 export type DenialReason =
@@ -209,7 +218,8 @@ export type ReviewerAction =
   | { type: 'EXTEND_INTERNAL_REVIEW' } // FINRA 2165 +10 bd
   | { type: 'LOG_AGENCY_REPORT'; agency: Agency }
   | { type: 'EXTEND_AGENCY_REPORTED' } // FINRA 2165 +30 bd, requires a logged agency report
-  | { type: 'FILE_SOC_342' }
+  | { type: 'LOG_CA_AGENCY_EXTENSION_REQUEST'; agency: Agency } // CA 15630.2(j)(2)(B): agency asks; delay runs to 25 bd from start. Not a firm self-extension.
+  | { type: 'FILE_WRITTEN_REPORT' } // CA 15630.2(b)(1): written report to APS + law enforcement + DFPI within 2 working days of a phone report
   | { type: 'CCO_ESCALATE' }
   | { type: 'APPROVE_RELEASE' }
 
@@ -261,7 +271,8 @@ export interface CaseState {
   parties_notified_bd: number | null
   tc: { status: 'PENDING' | 'NOTIFIED' | 'SUPPRESSED'; rationale: string | null; by: Role | null; sim_bd: number | null }
   agency_reports: Array<{ agency: Agency; sim_bd: number }>
-  soc342_filed_bd: number | null
+  ca_extension_requested_by: Agency | null
+  written_report_filed_bd: number | null
   cco_escalated_bd: number | null
   structuring_on: boolean
   tampered: boolean
