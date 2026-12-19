@@ -1,0 +1,184 @@
+import { describe, it, expect } from 'vitest'
+import type { AdapterMode, CaseId, CaseState, Regime, StampedAction } from '../types'
+import { CASES } from '../fixtures/cases'
+import { mockAdapter } from '../signal/mockAdapter'
+import { initialState, reducer } from '../state/reducer'
+import { derive } from '../ui/view'
+import { buildConveyor, buildFlowGraph, buildMatrix, buildTelemetry, checkSteps, type MatrixCell } from './model'
+
+const run = (s: CaseState, ...a: StampedAction[]) => a.reduce(reducer, s)
+const R = 'Reviewed against the case file.'
+
+async function withSignal(id: CaseId, mode: AdapterMode = CASES[id].default_adapter_mode, regime: Regime = 'DUAL_REG_BD_CA') {
+  const response = await mockAdapter.request(CASES[id].signal_request, mode)
+  return run(initialState(id, { regime }), { type: 'SIGNAL_RECEIVED', response })
+}
+
+const cells = (s: CaseState, chainOk = true) => {
+  const m: Record<string, MatrixCell> = {}
+  for (const c of buildMatrix(derive(s), chainOk)) for (const x of c.cells) m[x.id] = x
+  return m
+}
+
+describe('buildMatrix', () => {
+  it('C01 DUAL initial: 2165 fires, 15630.1 is N/A, notices wait for the hold, release blocked', async () => {
+    const s = await withSignal('C01')
+    const m = buildMatrix(derive(s), true)
+    expect(m.map((c) => c.title)).toEqual(['Trigger', 'Notice (T+2)', 'Hold (T+15)', 'Ext (+10/+30)', 'Reporting', 'Release Gate'])
+    const c = cells(s)
+    expect(c['trig-FINRA_2165'].state).toBe('DUE')
+    expect(c['trig-CA_WIC_15630_1'].state).toBe('N/A_REGIME')
+    expect(c['rep-soc342'].state).toBe('N/A_REGIME')
+    for (const id of ['finra2165_notify_parties', 'finra2165_notify_tc', 'ca15630_2_notify_parties', 'ca15630_2_notify_agencies']) {
+      expect(c[id].state).toBe('DUE')
+      expect(c[id].sub).toContain('after hold')
+    }
+    expect(c.finra2165_hold_expiry.actions[0].label).toBe('Place hold')
+    expect(c.approve.state).toBe('BLOCKED')
+    expect(c.approve.label).toBe('Release Wire')
+  })
+
+  it('C01 STANDALONE_RIA_CA: FINRA extension cells are N/A_REGIME', async () => {
+    const c = cells(await withSignal('C01', 'ANOMALY', 'STANDALONE_RIA_CA'))
+    expect(c['ext-internal'].state).toBe('N/A_REGIME')
+    expect(c['ext-agency'].state).toBe('N/A_REGIME')
+    expect(c['ext-ca'].state).toBe('DUE')
+  })
+
+  it('C01 after a hold: +30 is BLOCKED until +10 is taken', async () => {
+    const s = run(await withSignal('C01'), { type: 'SET_ROLE', role: 'REGISTERED_PRINCIPAL_24' }, { type: 'PLACE_HOLD', rationale: R })
+    let c = cells(s)
+    expect(c.finra2165_hold_expiry.state).toBe('DUE')
+    expect(c['ext-internal'].state).toBe('DUE')
+    expect(c['ext-agency'].state).toBe('BLOCKED')
+    expect(c.approve.actions.map((a) => a.label)).toContain('Escalate to CCO')
+    c = cells(run(s, { type: 'EXTEND_INTERNAL_REVIEW', rationale: R }))
+    expect(c['ext-internal'].state).toBe('CLEARED')
+    expect(c['ext-agency'].state).toBe('DUE')
+  })
+
+  it('C03 (age 54): FINRA 2165 is EXEMPT and the firm ATO hold cell is present', async () => {
+    const c = cells(await withSignal('C03'))
+    expect(c['trig-FINRA_2165'].state).toBe('EXEMPT')
+    expect(c['trig-FINRA_2165'].why).toContain('54')
+    expect(c.finra2165_notify_parties.state).toBe('EXEMPT')
+    expect(c['firm-ato-hold'].rule_id).toBe('FIRM_ATO_PROCEDURE')
+    expect(c['firm-ato-hold'].state).toBe('DUE')
+  })
+
+  it('C02: estate hold counts missing docs and each gate is a Release Gate cell', async () => {
+    const s = await withSignal('C02')
+    let c = cells(s)
+    expect(c['firm-estate-hold'].sub).toBe('4 of 4 docs missing')
+    for (const g of CASES.C02.gates) expect(c[`gate-${g.id}`].state).toBe('BLOCKED')
+    expect(c['gate-death_certificate'].actions[0].label).toBe('Mark on file')
+    c = cells(run(s, { type: 'CLEAR_GATE', gate_id: 'death_certificate', rationale: R }))
+    expect(c['firm-estate-hold'].sub).toBe('3 of 4 docs missing')
+    expect(c['gate-death_certificate'].state).toBe('CLEARED')
+  })
+
+  it('C04 offline: SIGNAL_OFFLINE blocks and Approve is disabled by the reducer', async () => {
+    const s = run(await withSignal('C04', 'OFFLINE'), { type: 'SET_ROLE', role: 'REGISTERED_PRINCIPAL_24' })
+    const c = cells(s)
+    expect(c.signal.label).toBe('SIGNAL_OFFLINE')
+    expect(c.signal.state).toBe('BLOCKED')
+    expect(c.approve.state).toBe('BLOCKED')
+    const approve = c.approve.actions.find((a) => a.label === 'Approve')!
+    const r = checkSteps(s, approve.steps)
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.reason).toBe('IDENTITY_SIGNAL_UNAVAILABLE')
+  })
+
+  it('C04 clean: after the escrow callback, Approve is DUE and enabled for a principal', async () => {
+    const s0 = await withSignal('C04', 'CLEAN')
+    expect(cells(s0).approve.state).toBe('BLOCKED')
+    const s = run(s0, { type: 'CLEAR_GATE', gate_id: 'escrow_callback', rationale: R }, { type: 'SET_ROLE', role: 'REGISTERED_PRINCIPAL_24' })
+    const c = cells(s)
+    expect(c.approve.state).toBe('DUE')
+    expect(checkSteps(s, c.approve.actions.find((a) => a.label === 'Approve')!.steps)).toEqual({ ok: true })
+  })
+
+  it('C01 with the TC notice suppressed shows SUPPRESSED', async () => {
+    const s = run(
+      await withSignal('C01'),
+      { type: 'SET_ROLE', role: 'REGISTERED_PRINCIPAL_24' },
+      { type: 'PLACE_HOLD', rationale: R },
+      { type: 'SUPPRESS_TC_NOTICE', rationale: 'Sister named by client as the person pushing the wire.' },
+    )
+    expect(cells(s).finra2165_notify_tc.state).toBe('SUPPRESSED')
+  })
+
+  it('a broken chain blocks the Ledger chain cell and Approve', async () => {
+    const s = run(await withSignal('C04', 'CLEAN'), { type: 'CLEAR_GATE', gate_id: 'escrow_callback', rationale: R })
+    const c = cells(s, false)
+    expect(c.chain.state).toBe('BLOCKED')
+    expect(c.approve.state).toBe('BLOCKED')
+    expect(c.approve.why).toContain('Audit ledger')
+  })
+
+  it('Suppress TC needs a typed rationale; an ops analyst is refused by role', async () => {
+    const s = run(await withSignal('C01'), { type: 'SET_ROLE', role: 'REGISTERED_PRINCIPAL_24' }, { type: 'PLACE_HOLD', rationale: R })
+    const sup = cells(s).finra2165_notify_tc.actions.find((a) => a.typedRationale)!
+    const r = checkSteps(s, sup.steps.map((x) => ({ ...x, rationale: 'too short' })))
+    expect(r.ok === false && r.reason).toBe('RATIONALE_TOO_SHORT')
+    const ops = run(s, { type: 'SET_ROLE', role: 'OPS_ANALYST' })
+    const r2 = checkSteps(ops, cells(ops).finra2165_notify_tc.actions.find((a) => a.typedRationale)!.steps.map((x) => ({ ...x, rationale: 'x'.repeat(30) })))
+    expect(r2.ok === false && r2.reason).toBe('ROLE_NOT_AUTHORIZED')
+  })
+})
+
+describe('buildFlowGraph', () => {
+  it('C01: four nodes, an 18.5x danger money hop through the Trusted Contact', async () => {
+    const s = await withSignal('C01')
+    const g = buildFlowGraph(CASES.C01, s)
+    expect(g.nodes.map((n) => n.kind)).toEqual(['client', 'delta', 'trusted_contact', 'destination'])
+    expect(g.nodes[0].label).toBe('Arthur Halstead, 78')
+    expect(g.nodes[1].label).toBe('Email + mobile changed 72h / 48h')
+    const money = g.links.find((l) => l.to === 'dest')!
+    expect(money.from).toBe('tc')
+    expect(money.weight).toBe(18.5)
+    expect(money.tone).toBe('danger')
+    expect(money.anomaly).toBe(true)
+    expect(g.links.find((l) => l.id === 'client-delta')!.tone).toBe('danger')
+  })
+
+  it('C01 structuring: three parallel $49,000 hops totalling $147,000', async () => {
+    const s = run(await withSignal('C01'), { type: 'TOGGLE_STRUCTURING', on: true })
+    const money = buildFlowGraph(CASES.C01, s).links.filter((l) => l.to === 'dest')
+    expect(money).toHaveLength(3)
+    expect(money.map((l) => l.label)).toEqual(['$49,000 · 1/3', '$49,000 · 2/3', '$49,000 · 3/3'])
+    expect(money.reduce((t, l) => t + l.weight * 10_000, 0)).toBeCloseTo(147_000)
+    expect(buildTelemetry(derive(s), { ok: true }).rolling_5bd_aggregate_usd).toBe(147_000)
+  })
+
+  it('C02: no Trusted Contact node; client reads deceased', async () => {
+    const g = buildFlowGraph(CASES.C02, await withSignal('C02'))
+    expect(g.nodes.some((n) => n.kind === 'trusted_contact')).toBe(false)
+    expect(g.nodes[0].sub).toBe('deceased 9d ago')
+    expect(g.links.find((l) => l.to === 'dest')!.from).toBe('delta')
+  })
+})
+
+describe('buildConveyor and buildTelemetry', () => {
+  it('C04 released moves to the cleared side', async () => {
+    const s = run(
+      await withSignal('C04', 'CLEAN'),
+      { type: 'CLEAR_GATE', gate_id: 'escrow_callback', rationale: R },
+      { type: 'SET_ROLE', role: 'REGISTERED_PRINCIPAL_24' },
+      { type: 'APPROVE_RELEASE', rationale: R },
+    )
+    const blocks = buildConveyor([{ f: CASES.C01, s: await withSignal('C01') }, { f: CASES.C04, s }], 'C04')
+    expect(blocks[1]).toMatchObject({ case_id: 'C04', side: 'cleared', desk: 'CLEARED_APPROVED', tone: 'ok', active: true })
+    expect(blocks[0]).toMatchObject({ side: 'pending', tone: 'danger', multiple: 18.5, active: false })
+  })
+
+  it('telemetry reads blockers, signal, deadline and chain', async () => {
+    const s = run(await withSignal('C01'), { type: 'SET_ROLE', role: 'REGISTERED_PRINCIPAL_24' }, { type: 'PLACE_HOLD', rationale: R })
+    const t = buildTelemetry(derive(s), { ok: false, broken_seq: 3 })
+    expect(t.blocking_gates).toBeGreaterThan(0)
+    expect(t.signal_status).toBe('MOCK')
+    expect(t.latency_ms).toBe(412)
+    expect(t.next_deadline).toMatch(/^\w{3} \w{3} \d+, 2026 · 1:00 PM PT$/)
+    expect(t).toMatchObject({ chain_valid: false, broken_seq: 3 })
+  })
+})
