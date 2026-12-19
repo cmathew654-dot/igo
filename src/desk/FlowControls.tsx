@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import { useLayoutEffect, useRef, type CSSProperties } from 'react'
 import type { AdapterMode } from '../types'
 import type { FlowFilter } from './flow/types'
 import { Segmented } from '../ui/controls'
@@ -19,10 +19,22 @@ export function FlowControls(props: {
   onMode: (m: AdapterMode) => void
   filter: FlowFilter
   onFilter: (f: FlowFilter) => void
+  onInset: (px: number) => void // canvas px the card covers: its bottom edge + 8 when floating, 0 as a strip
 }) {
   const date = props.dateOf(props.day)
+  const ref = useRef<HTMLDivElement>(null)
+  const { onInset } = props
+  useLayoutEffect(() => {
+    const el = ref.current!
+    // the card floats (absolute) from 640 px up and is a strip above the canvas below that
+    const measure = () => onInset(getComputedStyle(el).position === 'absolute' ? el.offsetTop + el.offsetHeight + 8 : 0)
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [onInset])
   return (
-    <div className="desk-card" data-testid="flow-controls">
+    <div ref={ref} className="desk-card" data-testid="flow-controls">
       <div className="desk-card-clock">
         <label htmlFor="scrubber" className="desk-card-k">
           Statutory clock

@@ -34,6 +34,12 @@ describe('flow layout', () => {
     expect(l1.peak[1]).toBeLessThan(l1.s[1]) // first bulges up
     expect(l2.peak[1]).toBeGreaterThan(l2.s[1]) // second bulges down
     expect(l1.tilt).toBe(-l2.tilt)
+
+    // a 140 px controls card on top: nodes, column heads and arc apexes all start below it
+    const top = layout(g, 830, 900, 'all', 140)
+    expect(top.portrait).toBe(false)
+    for (const n of top.nodes) expect(n.p[1]).toBeGreaterThanOrEqual(140 + 64)
+    for (const l of top.links) expect(l.peak[1]).toBeGreaterThanOrEqual(140 + 40)
   })
 
   it('anomaly filter hides links and fades orphaned nodes; tall box transposes', () => {

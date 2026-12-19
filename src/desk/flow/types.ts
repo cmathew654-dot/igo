@@ -36,4 +36,5 @@ export interface FlowProps {
   filter: FlowFilter
   selectedId: string | null
   onSelect: (id: string) => void
+  topInset?: number // px at the top covered by the floating controls card
 }

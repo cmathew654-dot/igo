@@ -26,7 +26,7 @@ export default function Labels({ lay, width, selectedId, hoverId, onHover, onSel
   return (
     <div className={`flow-labels${lay.portrait ? ' is-portrait' : ''}`}>
       {lay.columns.map((c) => (
-        <span key={c.name} className="flow-col-head" data-empty={c.empty} style={{ left: c.x }}>
+        <span key={c.name} className="flow-col-head" data-empty={c.empty} style={{ left: c.x, top: lay.inset + 10 }}>
           {c.name}
           {c.empty && <span className="flow-col-none"> · none on file</span>}
         </span>

@@ -13,10 +13,10 @@ const SLATE = hexRgb(SLATE_HEX)
 const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 const fade = reduceMotion ? undefined : { getSourceColor: 140, getTargetColor: 140, getFillColor: 140 }
 
-export default function FlowCanvas({ graph, filter, selectedId, onSelect, onLost }: FlowProps & { onLost: () => void }) {
+export default function FlowCanvas({ graph, filter, selectedId, onSelect, onLost, topInset }: FlowProps & { onLost: () => void }) {
   const [ref, box] = useBox<HTMLDivElement>()
   const [hoverId, setHoverId] = useState<string | null>(null)
-  const lay = useMemo(() => layout(graph, box.w, box.h, filter), [graph, box.w, box.h, filter])
+  const lay = useMemo(() => layout(graph, box.w, box.h, filter, topInset), [graph, box.w, box.h, filter, topInset])
 
   const lit = litSet(lay, hoverId)
   const linkColor = (l: LaidLink): [number, number, number, number] => [

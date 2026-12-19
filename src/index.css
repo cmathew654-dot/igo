@@ -801,7 +801,18 @@ pre.mono {
   overflow: auto;
   list-style: none;
   border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
   background: var(--card);
+}
+/* scroll edge: a fade pinned to the list's bottom, so a cut row reads as "more below" */
+.ledger::after {
+  content: '';
+  position: sticky;
+  bottom: 0;
+  display: block;
+  height: 28px;
+  background: linear-gradient(to bottom, rgb(238 235 228 / 0), var(--card));
+  pointer-events: none;
 }
 .lrow {
   position: relative;
@@ -1048,7 +1059,6 @@ pre.mono {
 .desk-split {
   display: grid;
   grid-template-columns: minmax(0, 58fr) minmax(0, 42fr);
-  align-items: start;
   gap: 16px;
   padding: 12px var(--gutter) 8px;
 }
@@ -1056,12 +1066,14 @@ pre.mono {
 .desk-side {
   min-width: 0;
 }
-/* controls sit above the canvas, never over it: the graph keeps every pixel of the panel */
+/* the flow column stretches to the row (matrix + detail bar); the canvas grows to fill it */
 .desk-flow {
+  position: relative;
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  height: max(520px, calc(100vh - 372px));
+  min-height: max(520px, calc(100vh - 372px));
 }
 .desk-flow .flow-panel {
   flex: 1;
@@ -1127,6 +1139,24 @@ pre.mono {
 .dock-left,
 .dock-right {
   min-width: 0;
+}
+/* two columns: the ledger runs the full height of the drafts side and scrolls inside */
+@media (min-width: 1024px) {
+  .dock-right {
+    display: flex;
+    flex-direction: column;
+  }
+  .dock-right > .sec {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .dock-right .ledger {
+    flex: 1 1 0;
+    min-height: 240px;
+    max-height: none;
+  }
 }
 
 /* Control strip above the flow canvas: clock gets the width, the two switches sit to its right. */
@@ -1274,6 +1304,93 @@ pre.mono {
 .desk-card .seg-opt {
   padding: 4px 6px;
   font-size: 12px;
+}
+
+/* From 640 px: a frosted card pinned over the top of the slate canvas. FlowControls measures it and the
+   layout reserves that band, so nothing draws underneath. Text on the slate glass stays >= 4.5:1. */
+@media (min-width: 640px) {
+  /* the card's real backdrop is the slate canvas; saying so here keeps contrast audits honest */
+  .desk-flow {
+    border-radius: 6px;
+    background: #23272b;
+  }
+  .desk-card {
+    --glass-text: #ede8de;
+    --glass-muted: #b9b1a4;
+    --glass-rule: rgb(237 232 222 / 0.16);
+    --glass-danger: #e27a62;
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    z-index: 4;
+    border-color: var(--glass-rule);
+    background: rgb(35 39 43 / 0.74);
+    -webkit-backdrop-filter: blur(12px) saturate(1.2);
+    backdrop-filter: blur(12px) saturate(1.2);
+    box-shadow: 0 10px 28px -14px rgb(0 0 0 / 0.6);
+    color: var(--glass-text);
+  }
+  .desk-card-k,
+  .desk-card .seg-legend {
+    color: var(--glass-muted);
+  }
+  .desk-card .seg-track {
+    background: #30353a;
+    border-color: var(--glass-rule);
+  }
+  .desk-card .seg-opt {
+    color: var(--glass-muted);
+  }
+  .desk-card .seg-opt:hover {
+    color: var(--glass-text);
+  }
+  .desk-card .seg-opt:has(input:checked) {
+    background: var(--glass-text);
+    color: #23272b;
+    box-shadow: none;
+  }
+  .desk-card .seg-opt:has(input:focus-visible),
+  .desk-card .desk-scrub input[type='range']:focus-visible {
+    outline-color: var(--glass-text);
+  }
+  .desk-card .desk-scrub input[type='range']::-webkit-slider-runnable-track {
+    background: linear-gradient(to right, var(--glass-text) calc(var(--p) * 100%), rgb(237 232 222 / 0.22) 0);
+  }
+  .desk-card .desk-scrub input[type='range']::-moz-range-track {
+    background: linear-gradient(to right, var(--glass-text) calc(var(--p) * 100%), rgb(237 232 222 / 0.22) 0);
+  }
+  .desk-card .desk-scrub input[type='range']::-webkit-slider-thumb {
+    border-color: #23272b;
+    background: var(--glass-text);
+    box-shadow: 0 0 0 1px var(--glass-text);
+  }
+  .desk-card .desk-scrub input[type='range']::-moz-range-thumb {
+    border-color: #23272b;
+    background: var(--glass-text);
+  }
+  .desk-card .desk-tick,
+  .desk-card .desk-ticks[data-armed='true'] .desk-tick[data-past='true'] {
+    color: var(--glass-muted);
+  }
+  .desk-card .desk-ticks[data-armed='true'] .desk-tick {
+    color: var(--glass-text);
+  }
+  .desk-card .desk-bind {
+    background: var(--glass-danger);
+  }
+  .desk-card .desk-bind-note {
+    color: var(--glass-danger);
+  }
+}
+/* a narrow canvas gives the clock its own row, the two switches share the next */
+@container (max-width: 760px) {
+  .desk-card {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .desk-card-clock {
+    grid-column: 1 / -1;
+  }
 }
 
 /* ---------- Settle after the intro ---------- */

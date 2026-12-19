@@ -86,6 +86,7 @@ export default function App() {
   const [cellSel, setCellSel] = useState<{ case_id: CaseId; id: string } | null>(null)
   const [linkSel, setLinkSel] = useState<{ case_id: CaseId; id: string } | null>(null)
   const [filter, setFilter] = useState<FlowFilter>('all')
+  const [flowInset, setFlowInset] = useState(0)
   const cellId = cellSel?.case_id === state.case_id ? cellSel.id : null
   const linkId = linkSel?.case_id === state.case_id ? linkSel.id : null
 
@@ -165,6 +166,7 @@ export default function App() {
       onMode={(mode) => dispatch({ type: 'SET_ADAPTER_MODE', mode })}
       filter={filter}
       onFilter={setFilter}
+      onInset={setFlowInset}
     />
   )
   const d = state.last_denial
@@ -193,6 +195,7 @@ export default function App() {
             <FlowPanel
               graph={buildFlowGraph(v.f, state)}
               filter={filter}
+              topInset={flowInset}
               selectedId={linkId}
               onSelect={(id) => setLinkSel({ case_id: state.case_id, id })}
             />

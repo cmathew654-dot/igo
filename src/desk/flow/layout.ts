@@ -35,6 +35,7 @@ export interface LaidLink {
 
 export interface Layout {
   portrait: boolean
+  inset: number // px reserved at the top for the floating controls card
   columns: Array<{ name: string; x: number; empty: boolean }> // landscape only: header per raw x
 
   nodes: LaidNode[]
@@ -43,17 +44,18 @@ export interface Layout {
 
 // Fit abstract coordinates into a w x h pixel box (y down). A wide graph in a tall box is transposed so a
 // chain reads top-to-bottom on phones. Landscape: labels under nodes, arcs bulge up. Portrait: labels right of
-// nodes, arcs bulge left.
-export function layout(graph: FlowGraph, w: number, h: number, filter: FlowFilter): Layout {
+// nodes, arcs bulge left. `inset` = px at the top covered by the controls card; nothing is placed under it.
+export function layout(graph: FlowGraph, w: number, h: number, filter: FlowFilter, inset = 0): Layout {
   const xs = graph.nodes.map((n) => n.x)
   const ys = graph.nodes.map((n) => n.y)
   const ex = xs.length ? Math.max(...xs) - Math.min(...xs) : 0
   const ey = ys.length ? Math.max(...ys) - Math.min(...ys) : 0
-  const portrait = h > w * 1.1 && ex > ey
+  const portrait = h - inset > w * 1.1 && ex > ey
   const raw = (n: FlowNode): Pt => (portrait ? [n.y, n.x] : [n.x, n.y])
 
   // landscape: t clears the column headers, b clears the dest chip above the bottom-right legend
-  const pad = portrait ? { l: 44, r: Math.max(214, w * 0.55), t: 40, b: 84 } : { l: 100, r: 100, t: 64, b: 176 }
+  const pad = portrait ? { l: 44, r: Math.max(214, w * 0.55), t: inset + 40, b: 84 } : { l: 100, r: 100, t: inset + 64, b: 176 }
+  const ceiling = inset + (portrait ? 16 : 40) // arc apexes and link labels stay below this line
   const aw = Math.max(0, w - pad.l - pad.r)
   const ah = Math.max(0, h - pad.t - pad.b)
   const pts = graph.nodes.map(raw)
@@ -92,10 +94,11 @@ export function layout(graph: FlowGraph, w: number, h: number, filter: FlowFilte
     nx *= side
     ny *= side
     // apex offset capped so long arcs stay inside the padding; each extra parallel pair sits further out
-    const apex = Math.min(((portrait ? 0.3 : 0.5) * dist) / 2, portrait ? 56 : 140) * (1 + 0.6 * Math.floor(idx / 2))
-    const height = (2 * apex) / dist
     const mx = (s[0] + t[0]) / 2
     const my = (s[1] + t[1]) / 2
+    let apex = Math.min(((portrait ? 0.3 : 0.5) * dist) / 2, portrait ? 56 : 140) * (1 + 0.6 * Math.floor(idx / 2))
+    if (ny < 0) apex = Math.min(apex, Math.max(0, (my - ceiling) / -ny))
+    const height = (2 * apex) / dist
     return {
       link,
       s,
@@ -112,6 +115,7 @@ export function layout(graph: FlowGraph, w: number, h: number, filter: FlowFilte
   const linked = new Set(links.flatMap((l) => [l.link.from, l.link.to]))
   return {
     portrait,
+    inset,
     columns,
     nodes: graph.nodes.map((node) => ({ node, p: pos.get(node.id)!, faded: !linked.has(node.id) })),
     links,

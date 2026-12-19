@@ -4,10 +4,10 @@ import { RING_HEX, SLATE_HEX, TONE_HEX, layout, litSet, useBox } from './layout'
 import Labels from './Labels'
 
 // SVG twin of FlowCanvas: shown without WebGL, after context loss, and while the deck chunk loads.
-export default function FlowFallback({ graph, filter, selectedId, onSelect }: FlowProps) {
+export default function FlowFallback({ graph, filter, selectedId, onSelect, topInset }: FlowProps) {
   const [ref, box] = useBox<HTMLDivElement>()
   const [hoverId, setHoverId] = useState<string | null>(null)
-  const lay = useMemo(() => layout(graph, box.w, box.h, filter), [graph, box.w, box.h, filter])
+  const lay = useMemo(() => layout(graph, box.w, box.h, filter, topInset), [graph, box.w, box.h, filter, topInset])
   const lit = litSet(lay, hoverId)
   const dim = (id: string) => (lit && !lit.has(id) ? 0.32 : 0.92)
 
