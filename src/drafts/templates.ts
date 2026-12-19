@@ -1,5 +1,7 @@
 // Copy-only draft generators. Nothing here sends, posts or stores anything; a human reviews and sends.
 import { formatDateInt, formatIsoPT, usd } from '../format'
+import { addBusinessDays } from '../rules/calendar'
+import { day0Of } from '../rules/engine'
 import type { CaseClass, CaseFixture, CaseState, Obligation, StatuteRule } from '../types'
 
 export interface DraftContext {
@@ -10,7 +12,10 @@ export interface DraftContext {
   obligations: Obligation[]
 }
 
-export type DraftKind = 'CLIENT_HOLD_NOTICE' | 'TC_CALL_SCRIPT' | 'COMPLIANCE_MEMO' | 'SOC342_WORKSHEET'
+export type DraftKind = 'CLIENT_HOLD_NOTICE' | 'TC_CALL_SCRIPT' | 'COMPLIANCE_MEMO' | 'WRITTEN_REPORT_WORKSHEET'
+
+/** Ordered tab list, including kinds that may be not applicable for a case. */
+export const DRAFT_KINDS: DraftKind[] = ['CLIENT_HOLD_NOTICE', 'TC_CALL_SCRIPT', 'COMPLIANCE_MEMO', 'WRITTEN_REPORT_WORKSHEET']
 
 export const DRAFT_BANNER = '[DRAFT — HUMAN REVIEW REQUIRED BEFORE SENDING]'
 
@@ -22,8 +27,6 @@ export interface Draft {
   applicable: boolean
   not_applicable_reason?: string
 }
-
-const KINDS: DraftKind[] = ['CLIENT_HOLD_NOTICE', 'TC_CALL_SCRIPT', 'COMPLIANCE_MEMO', 'SOC342_WORKSHEET']
 
 const SIGNATURE = ['Sincerely,', '', '[Registered Principal name]', '[Title], [Firm name]', '[Phone number from the firm directory]']
 
@@ -51,13 +54,19 @@ const list = (items: string[]) => items.map((s) => `  - ${s}`)
 const dueText = (o: Obligation) =>
   o.due_date !== null ? formatDateInt(o.due_date) : o.due_bd !== null ? `business day ${o.due_bd}` : 'no fixed date'
 
-const datedSteps = (ctx: DraftContext) =>
-  ctx.obligations.filter((o) => o.due_date !== null && (o.status === 'OPEN' || o.status === 'DUE_SOON')).map((o) => `${o.label}: by ${dueText(o)}`)
+// Engine obligation ids for hold clocks end in 'expiry' (finra2165_hold_expiry, ca15630_2_delay_expiry).
+const holdEndDate = (ctx: DraftContext) => {
+  const dates = ctx.obligations.filter((o) => o.id.endsWith('expiry') && o.due_date !== null).map((o) => o.due_date as number)
+  return dates.length ? Math.min(...dates) : null
+}
 
 const outstandingDocs = (ctx: DraftContext) =>
   ctx.fixture.gates.filter((g) => g.kind === 'DOCUMENT' && !ctx.state.gates_cleared[g.id]).map((g) => g.label)
 
-const hasCaRule = (ctx: DraftContext) => ctx.rules.some((r) => r.id === 'CA_WIC_15630_1' || r.id === 'CA_WIC_15630_2')
+const HOLD_AUTHORITIES = new Set(['FINRA_2165', 'CA_WIC_15630_2'])
+
+// § 15630.1 covers banks and credit unions only; broker-dealers and advisers report under § 15630.2(b).
+const hasCaRule = (ctx: DraftContext) => ctx.rules.some((r) => r.id === 'CA_WIC_15630_2')
 
 function holdNotice(ctx: DraftContext): Draft {
   const kind = 'CLIENT_HOLD_NOTICE'
@@ -69,9 +78,9 @@ function holdNotice(ctx: DraftContext): Draft {
       return notApplicable(kind, 'Client hold notice', 'No hold is in place for this case; it is informational only, so there is nothing to notify.')
 
     case 'SPECIFIED_ADULT_EXPLOITATION_HOLD': {
-      const cited = ctx.rules.filter((r) => r.jurisdiction !== 'FIRM_POLICY')
-      const holdDays = Math.max(0, ...cited.map((r) => r.params.initial_hold_bd ?? 0))
-      const steps = datedSteps(ctx)
+      // A client letter may be read by the exploiter: cite only the hold authorities, never reporting duties.
+      const cited = ctx.rules.filter((r) => HOLD_AUTHORITIES.has(r.id))
+      const end = holdEndDate(ctx)
       return draft(kind, 'Notice of temporary hold on a disbursement', [
         `Dear ${client.display_name} (or authorized party on the account),`,
         '',
@@ -79,10 +88,12 @@ function holdNotice(ctx: DraftContext): Draft {
         '',
         `We are taking this step under ${cited.map((r) => r.citation).join(' and ')}. ${cited.length > 1 ? 'These rules allow' : 'This rule allows'} a firm to pause a disbursement for a short time when it has reason to believe an account holder may be at risk of financial exploitation. The hold does not close or freeze the account, and your other holdings are not affected.`,
         '',
-        holdDays > 0
-          ? `The hold is temporary. The initial period is up to ${holdDays} business days, and it can be extended only as the rule permits.`
-          : 'The hold is temporary and can be extended only as the rule permits.',
-        ...(steps.length ? ['', 'Upcoming dates in our review:', ...list(steps)] : []),
+        end !== null
+          ? `The hold is temporary. It is scheduled to end on ${formatDateInt(end)}, unless extended as the rules permit.`
+          : 'The hold is temporary and can be extended only as the rules permit.',
+        ...(hasCaRule(ctx)
+          ? ['', 'As California law requires, we are sending this notice to the parties authorized on the account, except anyone reasonably believed to be involved in the suspected financial exploitation.']
+          : []),
         '',
         'If you made this request and want to talk it through, or if you did not make it, please call us at the number printed on your account statement. Please do not use contact details from any recent email or text about this transfer.',
         '',
@@ -174,6 +185,8 @@ function memo(ctx: DraftContext): Draft {
       (s.tc.by ? `. By ${s.tc.by} on business day ${s.tc.sim_bd}` : '')
     : 'No Trusted Contact on file'
   const h = s.hold
+  const day0 = day0Of(f)
+  const bdDate = (bd: number | null) => (bd === null ? 'not set' : `${formatDateInt(addBusinessDays(day0, bd))} (business day ${bd})`)
   return draft('COMPLIANCE_MEMO', `Compliance memo: ${f.id} ${f.title}`, [
     'INTERNAL — COMPLIANCE MEMO',
     `Case: ${f.id}, ${f.title}`,
@@ -203,23 +216,33 @@ function memo(ctx: DraftContext): Draft {
     '',
     'Hold',
     `  Stage ${h.stage}` +
-      (h.placed_bd !== null ? `; placed business day ${h.placed_bd}` : '') +
-      (h.expires_bd !== null ? `; expires business day ${h.expires_bd}` : '') +
       (h.basis.length ? `; basis ${h.basis.join(', ')}` : '') +
       (s.released ? `; released by ${s.released.by} on business day ${s.released.sim_bd}` : ''),
+    `  Hold placed: ${bdDate(h.placed_bd)}`,
+    `  FINRA expiry: ${bdDate(h.finra_expires_bd)}`,
+    `  CA expiry: ${bdDate(h.ca_expires_bd)}`,
+    `  Binding expiry: ${bdDate(h.expires_bd)}`,
     '',
     'Prepared by: [name], [role]    Reviewed by: [Registered Principal]',
   ])
 }
 
-function soc342(ctx: DraftContext): Draft {
-  const kind = 'SOC342_WORKSHEET'
-  const title = 'SOC 342 preparation worksheet'
-  if (!hasCaRule(ctx)) return notApplicable(kind, title, 'No California Welfare and Institutions Code reporting rule applies to this case under the selected regime.')
+function writtenReport(ctx: DraftContext): Draft {
+  const kind = 'WRITTEN_REPORT_WORKSHEET'
+  const title = 'Written report worksheet (CA WIC § 15630.2(b))'
+  if (!hasCaRule(ctx)) return notApplicable(kind, title, 'California Welfare and Institutions Code § 15630.2 does not apply to this case under the selected regime.')
   const { client, event } = ctx.fixture
+  const filed = ctx.state.written_report_filed_bd
   return draft(kind, title, [
-    'This is a worksheet to prepare the official form (SOC 342, Report of Suspected Dependent Adult/Elder Abuse). It is not the form itself. Transfer these answers onto the current official SOC 342 and file it with the agency named there.',
-    `Reporting basis: ${ctx.rules.filter((r) => r.jurisdiction === 'CA').map((r) => r.citation).join('; ')}`,
+    'This is a worksheet to prepare the official form. It is not the form itself.',
+    `Reporting basis: ${ctx.rules.filter((r) => r.id === 'CA_WIC_15630_2').map((r) => r.citation).join('; ')}`,
+    'Timing: report by phone or through the confidential internet reporting tool immediately, then send a written report within 2 working days to all three recipients below.',
+    "CDSS SOC 342 is the § 15630.1 form for banks and credit unions. Confirm with counsel whether to file on a CDSS form or through the county's confidential internet reporting tool.",
+    '',
+    'Recipients (all three)',
+    '  - County Adult Protective Services (APS)',
+    '  - Local law enforcement agency',
+    '  - California Department of Financial Protection and Innovation (DFPI)',
     '',
     'A. Victim',
     `  Name: ${client.display_name}`,
@@ -248,7 +271,7 @@ function soc342(ctx: DraftContext): Draft {
     '  Name: [mandated reporter name]',
     '  Title and firm: [title], [firm name]',
     '  Phone: [firm phone number]',
-    `  Date of report: [date]${ctx.state.soc342_filed_bd !== null ? ` (logged as filed on business day ${ctx.state.soc342_filed_bd})` : ''}`,
+    `  Date of report: [date]${filed !== null ? ` (logged as filed on business day ${filed})` : ''}`,
   ])
 }
 
@@ -260,11 +283,11 @@ export function renderDraft(kind: DraftKind, ctx: DraftContext): Draft {
       return tcScript(ctx)
     case 'COMPLIANCE_MEMO':
       return memo(ctx)
-    case 'SOC342_WORKSHEET':
-      return soc342(ctx)
+    case 'WRITTEN_REPORT_WORKSHEET':
+      return writtenReport(ctx)
   }
 }
 
 export function availableDrafts(ctx: DraftContext): DraftKind[] {
-  return KINDS.filter((k) => renderDraft(k, ctx).applicable)
+  return DRAFT_KINDS.filter((k) => renderDraft(k, ctx).applicable)
 }

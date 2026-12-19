@@ -33,7 +33,7 @@ export function releaseGate(f: CaseFixture, s: CaseState): ReleaseGate {
 export function posture(f: CaseFixture, s: CaseState): Posture {
   if (s.tampered) return 'HOLD' // a broken audit chain outranks every other state, including a past release
   if (s.released !== null || releaseGate(f, s).allowed) return 'CLEARED'
-  if (s.tampered || signalUnavailable(s) || isExpiredLocked(s) || statutoryHoldActive(s) || s.signal?.risk_band === 'HIGH') return 'HOLD'
+  if (signalUnavailable(s) || isExpiredLocked(s) || statutoryHoldActive(s) || s.signal?.risk_band === 'HIGH') return 'HOLD'
   const dueSoon = computeObligations(f, s).some((o) => o.status === 'DUE_SOON')
   const docOpen = f.gates.some((g) => g.kind === 'DOCUMENT' && !s.gates_cleared[g.id])
   return dueSoon || docOpen ? 'WARN' : 'BONE'

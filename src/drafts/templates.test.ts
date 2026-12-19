@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { CaseClass } from '../types'
-import { DRAFT_BANNER, availableDrafts, renderDraft, type DraftKind } from './templates'
+import { DRAFT_BANNER, DRAFT_KINDS, availableDrafts, renderDraft } from './templates'
 import { ctx, fixture, rule, state } from './testCtx'
 
-const KINDS: DraftKind[] = ['CLIENT_HOLD_NOTICE', 'TC_CALL_SCRIPT', 'COMPLIANCE_MEMO', 'SOC342_WORKSHEET']
+const KINDS = DRAFT_KINDS
 const CLASSES: CaseClass[] = ['SPECIFIED_ADULT_EXPLOITATION_HOLD', 'NON_2165_ESTATE_HOLD', 'ATO_FRAUD_OPS_HOLD', 'ADULT_65_PLUS_INFO_ONLY']
 const RAW_UTC = /\d{2}:\d{2}(:\d{2})?(\.\d+)?Z\b/
 
@@ -29,13 +29,30 @@ describe('drafts', () => {
     }
   })
 
-  it('exploitation hold notice cites the governing rules, amount and PT time', () => {
+  it('DRAFT_KINDS is the ordered tab list', () => {
+    expect(DRAFT_KINDS).toEqual(['CLIENT_HOLD_NOTICE', 'TC_CALL_SCRIPT', 'COMPLIANCE_MEMO', 'WRITTEN_REPORT_WORKSHEET'])
+  })
+
+  it('exploitation hold notice cites only hold authorities, gives the end date, never reveals reports', () => {
     const d = renderDraft('CLIENT_HOLD_NOTICE', ctx('SPECIFIED_ADULT_EXPLOITATION_HOLD'))
     expect(d.applicable).toBe(true)
     expect(d.body).toContain('FINRA Rule 2165')
     expect(d.body).toContain('15630.2')
     expect(d.body).toContain('$185,000')
     expect(d.body).toContain('PT')
+    // earliest expiry obligation = CA delay, Mon Jan 4, 2027
+    expect(d.body).toContain('Mon Jan 4, 2027, unless extended as the rules permit')
+    expect(d.body).not.toContain('Mon Jan 11, 2027')
+    expect(d.body).toMatch(/except anyone reasonably believed to be involved/)
+    for (const banned of ['4512', '4511', '17a-4', 'Upcoming dates', 'APS', 'DFPI', 'law enforcement', 'Written report']) {
+      expect(d.body).not.toContain(banned)
+    }
+  })
+
+  it('FINRA-only hold notice has no CA carve-out line', () => {
+    const d = renderDraft('CLIENT_HOLD_NOTICE', ctx('SPECIFIED_ADULT_EXPLOITATION_HOLD', { rules: [rule('FINRA_2165', 'FINRA Rule 2165')] }))
+    expect(d.body).not.toContain('15630')
+    expect(d.body).not.toMatch(/reasonably believed/)
   })
 
   it('estate notice is pending Counsel review, lists open documents, no 2165, no ownership claims', () => {
@@ -86,13 +103,31 @@ describe('drafts', () => {
     expect(availableDrafts(ctx('SPECIFIED_ADULT_EXPLOITATION_HOLD', { fixture: fixture({ trusted_contact: null }) }))).not.toContain('TC_CALL_SCRIPT')
   })
 
-  it('SOC 342 worksheet only with a CA WIC rule, and says it is a worksheet', () => {
-    const yes = renderDraft('SOC342_WORKSHEET', ctx('SPECIFIED_ADULT_EXPLOITATION_HOLD'))
+  it('written report worksheet only under 15630.2, with the three recipients and the SOC 342 caveat', () => {
+    const yes = renderDraft('WRITTEN_REPORT_WORKSHEET', ctx('SPECIFIED_ADULT_EXPLOITATION_HOLD'))
     expect(yes.applicable).toBe(true)
+    expect(yes.title).toBe('Written report worksheet (CA WIC § 15630.2(b))')
     expect(yes.body).toContain('worksheet to prepare the official form')
-    const no = renderDraft('SOC342_WORKSHEET', ctx('SPECIFIED_ADULT_EXPLOITATION_HOLD', { rules: [rule('FINRA_2165', 'FINRA Rule 2165')] }))
-    expect(no.applicable).toBe(false)
-    expect(availableDrafts(ctx('SPECIFIED_ADULT_EXPLOITATION_HOLD', { rules: [rule('FINRA_2165', 'FINRA Rule 2165')] }))).not.toContain('SOC342_WORKSHEET')
+    expect(yes.body).toMatch(/Adult Protective Services/)
+    expect(yes.body).toMatch(/local law enforcement/i)
+    expect(yes.body).toMatch(/DFPI/)
+    expect(yes.body).toContain(
+      "CDSS SOC 342 is the § 15630.1 form for banks and credit unions. Confirm with counsel whether to file on a CDSS form or through the county's confidential internet reporting tool.",
+    )
+    const finraOnly = { rules: [rule('FINRA_2165', 'FINRA Rule 2165')] }
+    expect(renderDraft('WRITTEN_REPORT_WORKSHEET', ctx('SPECIFIED_ADULT_EXPLOITATION_HOLD', finraOnly)).applicable).toBe(false)
+    expect(availableDrafts(ctx('SPECIFIED_ADULT_EXPLOITATION_HOLD', finraOnly))).not.toContain('WRITTEN_REPORT_WORKSHEET')
+    // 15630.1 alone (banks/credit unions) never triggers it
+    const bankOnly = { rules: [rule('CA_WIC_15630_1', 'Cal. Welf. & Inst. Code § 15630.1')] }
+    expect(renderDraft('WRITTEN_REPORT_WORKSHEET', ctx('SPECIFIED_ADULT_EXPLOITATION_HOLD', bankOnly)).applicable).toBe(false)
+  })
+
+  it('memo renders hold dates as calendar dates with the business-day index', () => {
+    const d = renderDraft('COMPLIANCE_MEMO', ctx('SPECIFIED_ADULT_EXPLOITATION_HOLD'))
+    expect(d.body).toContain('Hold placed: Thu Dec 17, 2026 (business day 0)')
+    expect(d.body).toContain('FINRA expiry: Mon Jan 11, 2027 (business day 15)')
+    expect(d.body).toContain('CA expiry: Mon Jan 4, 2027 (business day 10)')
+    expect(d.body).toContain('Binding expiry: Mon Jan 4, 2027 (business day 10)')
   })
 
   it('memo carries red flags, rule matrix, obligations and the signal snapshot or the unavailable marker', () => {

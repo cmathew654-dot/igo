@@ -97,13 +97,15 @@ export function state(extra: Partial<CaseState> = {}): CaseState {
     adapter_mode: 'ANOMALY',
     signal: { ...fields, provider: 'SentiLink (mock adapter)', status: 'MOCK', latency_ms: 120, request_id: 'req-1' },
     scrub_bd: 3,
-    hold: { stage: 'INITIAL', placed_bd: 0, expires_bd: 15, basis: ['FINRA_2165', 'CA_WIC_15630_2'] },
+    // Day 0 = Thu Dec 17, 2026 (request at 2:10 PM PT, after cutoff); bd 10 = Mon Jan 4, 2027; bd 15 = Mon Jan 11, 2027.
+    hold: { stage: 'INITIAL', placed_bd: 0, expires_bd: 10, finra_expires_bd: 15, ca_expires_bd: 10, basis: ['FINRA_2165', 'CA_WIC_15630_2'] },
     gates_cleared: { death_certificate: { by: 'OPS_ANALYST', sim_bd: 1 } },
     rules_acked: [],
     parties_notified_bd: 1,
     tc: { status: 'PENDING', rationale: null, by: null, sim_bd: null },
     agency_reports: [],
-    soc342_filed_bd: null,
+    ca_extension_requested_by: null,
+    written_report_filed_bd: null,
     cco_escalated_bd: null,
     structuring_on: false,
     tampered: false,
@@ -126,9 +128,47 @@ export const obligations: Obligation[] = [
     status: 'OPEN',
     citation: 'FINRA Rule 2165(b)(2)',
   },
+  {
+    id: 'ca15630_2_written_report',
+    rule_id: 'CA_WIC_15630_2',
+    label: 'Written report to APS, local law enforcement and the DFPI',
+    anchor: 'REPORT',
+    unit: 'WORKING_DAY',
+    due_bd: 2,
+    due_date: 20_805,
+    status: 'OPEN',
+    citation: 'Cal. Welf. & Inst. Code § 15630.2(b)(1)',
+  },
+  {
+    id: 'finra2165_hold_expiry',
+    rule_id: 'FINRA_2165',
+    label: 'FINRA hold expires unless extended or released',
+    anchor: 'HOLD_PLACED',
+    unit: 'BUSINESS_DAY',
+    due_bd: 15,
+    due_date: 20_829,
+    status: 'OPEN',
+    citation: 'FINRA Rule 2165(b)(2)–(4)',
+  },
+  {
+    id: 'ca15630_2_delay_expiry',
+    rule_id: 'CA_WIC_15630_2',
+    label: 'CA delay expires',
+    anchor: 'HOLD_PLACED',
+    unit: 'BUSINESS_DAY',
+    due_bd: 10,
+    due_date: 20_822,
+    status: 'OPEN',
+    citation: 'Cal. Welf. & Inst. Code § 15630.2(j)(2)(B)',
+  },
 ]
 
-export const RULES_2165_CA = [rule('FINRA_2165', 'FINRA Rule 2165'), rule('CA_WIC_15630_2', 'Cal. Welf. & Inst. Code § 15630.2')]
+export const RULES_2165_CA = [
+  rule('FINRA_2165', 'FINRA Rule 2165'),
+  rule('CA_WIC_15630_2', 'Cal. Welf. & Inst. Code § 15630.2'),
+  rule('FINRA_4512', 'FINRA Rule 4512'),
+  rule('FINRA_4511_SEA_17A4', 'FINRA Rule 4511 / SEA Rule 17a-4'),
+]
 
 export function ctx(caseClass: CaseClass, extra: Partial<DraftContext> = {}): DraftContext {
   return { fixture: fixture(), state: state(), caseClass, rules: RULES_2165_CA, obligations, ...extra }
