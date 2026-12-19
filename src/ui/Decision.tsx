@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { DRAFT_BANNER, DRAFT_KINDS, renderDraft, type DraftKind } from '../drafts/templates'
+import { downloadText } from '../export/download'
 import { Section } from './controls'
 import type { View } from './view'
 
@@ -16,7 +17,7 @@ export function Drafts({ v }: { v: View }) {
   const draft = renderDraft(kind, v.draftCtx)
   const body = draft.body.startsWith(draft.banner) ? draft.body.slice(draft.banner.length).trimStart() : draft.body
   return (
-    <Section id="drafts" title="Drafts" meta={<span>Copy only · nothing is sent</span>}>
+    <Section id="drafts" title="Drafts" meta={<span>Copy or download only · nothing is sent</span>}>
       <div className="tabs draft-tabs" role="tablist" aria-label="Draft documents">
         {DRAFT_KINDS.map((k) => {
           const d = renderDraft(k, v.draftCtx)
@@ -56,6 +57,9 @@ export function Drafts({ v }: { v: View }) {
             onClick={() => navigator.clipboard?.writeText(draft.body).then(() => setCopied(true), () => setCopied(false))}
           >
             {copied ? 'Copied' : 'Copy'}
+          </button>
+          <button type="button" className="btn" data-testid="draft-download" onClick={() => downloadText(`${v.f.id}-${kind.toLowerCase()}.txt`, 'text/plain', draft.body)}>
+            Download .txt
           </button>
         </div>
       </div>

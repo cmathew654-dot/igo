@@ -62,6 +62,11 @@ export function LedgerRail({ ledger, tampered, onVerify, onRestore }: { ledger: 
             </span>
           </li>
         ))}
+        {entries.length > 0 && (
+          <li className="lrow-pending" data-testid="ledger-pending">
+            Next entry links to <span className="mono">{entries[entries.length - 1].entry_hash.slice(0, 8)}</span>
+          </li>
+        )}
       </ol>
     </Section>
   )

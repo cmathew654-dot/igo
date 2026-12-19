@@ -54,5 +54,7 @@ export async function expectDenial(page: Page, code: string) {
 }
 
 export async function shot(page: Page, info: TestInfo, state: string) {
+  // the desktop flow is sticky: a full-page capture taken mid-scroll would freeze it at the scrolled offset
+  await page.evaluate(() => window.scrollTo(0, 0))
   await page.screenshot({ path: `${OUT}/e2e-${info.project.name}-${state}.png`, fullPage: true })
 }

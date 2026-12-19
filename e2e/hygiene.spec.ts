@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { CASES, loadCase, open, shot, watch } from './helpers'
+import { CASES, loadCase, open, scrubTo, shot, watch } from './helpers'
 
 const RAW_TIME = /\d{1,2}:\d{2}(:\d{2})?(\.\d+)?Z\b|\bUTC\b|\d{4}-\d{2}-\d{2}T\d{2}/
 // split so the repo itself never contains either banned word
@@ -34,6 +34,55 @@ test.describe('hygiene', () => {
       expect(w.external).toEqual([])
     })
   }
+})
+
+/** Flow node cards must not overlap and must sit inside the flow panel; matrix column headers inside the matrix panel.
+ *  On phone the matrix is a designed horizontal scroller (128 px columns), so there each header must fit the panel once scrolled to. */
+function layoutAudit(scroller: boolean) {
+  const box = (e: Element) => e.getBoundingClientRect()
+  const inside = (r: DOMRect, o: DOMRect) => r.left >= o.left - 1 && r.top >= o.top - 1 && r.right <= o.right + 1 && r.bottom <= o.bottom + 1
+  const fails: string[] = []
+  const panel = box(document.querySelector('[data-testid="flow-panel"]')!)
+  const nodes = [...document.querySelectorAll('[data-testid^="flow-node-"]')].map((e) => ({ id: e.getAttribute('data-testid')!, r: box(e) }))
+  if (nodes.length === 0) fails.push('no flow nodes')
+  nodes.forEach((a, i) => {
+    if (!inside(a.r, panel)) fails.push(`${a.id} outside flow-panel`)
+    for (const b of nodes.slice(i + 1)) {
+      const ox = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left)
+      const oy = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top)
+      if (ox > 1 && oy > 1) fails.push(`${a.id} overlaps ${b.id}`)
+    }
+  })
+  const scroll = document.querySelector('.desk-matrix-scroll')!
+  const matrix = box(scroll)
+  for (const h of document.querySelectorAll('.desk-matrix [role="columnheader"]')) {
+    if (scroller) h.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    if (!inside(box(h), scroller ? box(scroll) : matrix)) fails.push(`column "${h.querySelector('.desk-col-title')?.textContent}" outside matrix panel`)
+  }
+  scroll.scrollLeft = 0
+  return fails
+}
+
+test.describe('layout', () => {
+  test('C01: flow nodes apart and inside the panel, matrix headers inside the matrix (default + Day 16 detail open)', async ({ page }, info) => {
+    const scroller = info.project.name === 'phone'
+    await open(page)
+    await loadCase(page, 'C01')
+    await expect.poll(() => page.evaluate(layoutAudit, scroller), { timeout: 3000, message: 'default layout' }).toEqual([])
+    await scrubTo(page, 16)
+    await page.getByTestId('cell-ext-agency').click()
+    await expect(page.getByTestId('detail-bar')).toBeVisible()
+    await expect.poll(() => page.evaluate(layoutAudit, scroller), { timeout: 3000, message: 'Day 16 + detail bar layout' }).toEqual([])
+    if (info.project.name === 'desktop') {
+      // sticky: scrolled 150 px past its top, the flow stays pinned 12 px below the viewport edge
+      const top = await page.evaluate(() => {
+        const flow = document.querySelector('.desk-flow')!
+        window.scrollTo(0, flow.getBoundingClientRect().top + window.scrollY + 150)
+        return flow.getBoundingClientRect().top
+      })
+      expect(Math.round(top)).toBe(12)
+    }
+  })
 })
 
 /** WCAG 2.x contrast of every visible text node against its composited background. */

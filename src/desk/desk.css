@@ -311,10 +311,14 @@
 }
 .desk-json {
   margin: 0;
-  max-height: 160px;
+  max-height: 180px;
   overflow: auto;
   padding: 6px 8px;
-  background: var(--ground);
+  /* scroll edge: a fade at the bottom while more JSON sits below; the local cover hides it at the end */
+  background:
+    linear-gradient(to top, var(--ground) 40%, transparent) bottom / 100% 24px no-repeat local,
+    linear-gradient(to top, rgb(28 26 23 / 0.16), transparent) bottom / 100% 14px no-repeat scroll,
+    var(--ground);
   border: 1px solid var(--rule);
   border-radius: 3px;
   font-family: var(--mono);

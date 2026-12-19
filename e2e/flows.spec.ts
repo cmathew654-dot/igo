@@ -206,6 +206,34 @@ test('export packet: print, JSON and CSV carry the reason source; Escape closes'
   await expect(page.getByTestId('exam-packet')).toHaveCount(0)
 })
 
+test('R resets the case: ledger back to its 2 opening entries, clock at Day 0', async ({ page }) => {
+  const rows = page.locator('[data-testid^="ledger-row-"]')
+  await expect(rows).toHaveCount(2)
+  await setRole(page, 'REGISTERED_PRINCIPAL_24')
+  await cell(page, 'finra2165_hold_expiry').click()
+  await reason(page, 'Place hold').fill('New Wyoming LLC payee, contact details changed this week; nephew pushing.')
+  await act(page, 'Place hold').click()
+  await scrubTo(page, 16)
+  await expect(rows).toHaveCount(3)
+  await page.locator('body').click({ position: { x: 2, y: 2 } })
+  await page.keyboard.press('r')
+  await expect(page.getByTestId('sim-day')).toHaveText('Day 0')
+  await signalSettled(page)
+  await expect(deskState(page)).toHaveText('MANUAL_HOLD_PENDING')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.nth(0)).toContainText('CASE_OPENED')
+  await expect(rows.nth(1)).toContainText('SIGNAL_RECEIVED')
+  await expect(page.getByTestId('ledger-pending')).toContainText(/Next entry links to [0-9a-f]{8}/i)
+})
+
+test('drafts: Download saves the draft text locally', async ({ page }) => {
+  const { readFile } = await import('node:fs/promises')
+  await expect(page.getByText('Copy or download only · nothing is sent')).toBeVisible()
+  const [d] = await Promise.all([page.waitForEvent('download'), page.getByTestId('draft-download').click()])
+  expect(d.suggestedFilename()).toBe('C01-client_hold_notice.txt')
+  expect(await readFile((await d.path())!, 'utf8')).toContain('HUMAN REVIEW REQUIRED BEFORE SENDING')
+})
+
 test('flow: renders as webgl or svg; clicking a link selects it', async ({ page }) => {
   const panel = page.getByTestId('flow-panel')
   await expect(panel).toHaveAttribute('data-renderer', /^(webgl|svg)$/)

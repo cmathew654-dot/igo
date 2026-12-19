@@ -213,16 +213,17 @@ export default function App() {
               <h2 className="desk-title">{v.f.title}</h2>
             </header>
             <Matrix caseId={state.case_id} columns={columns} selectedId={cellId} onSelectCell={(id) => setCellSel({ case_id: state.case_id, id })} />
-            {cell && (
-              <DetailBar
-                col={columns.findIndex((c) => c.cells.some((x) => x.id === cell.id))}
-                cell={cell}
-                state={state}
-                onAction={(steps: ReviewerAction[]) => steps.forEach((a) => dispatch(a))}
-                onClose={() => setCellSel(null)}
-              />
-            )}
           </div>
+          {/* a grid sibling, not inside .desk-side: on desktop it opens a second row, so the flow keeps the closed-matrix height */}
+          {cell && (
+            <DetailBar
+              col={columns.findIndex((c) => c.cells.some((x) => x.id === cell.id))}
+              cell={cell}
+              state={state}
+              onAction={(steps: ReviewerAction[]) => steps.forEach((a) => dispatch(a))}
+              onClose={() => setCellSel(null)}
+            />
+          )}
         </main>
 
         <section className="desk-dock" aria-label="Evidence and audit">
