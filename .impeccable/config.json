@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "index.html"
+        ],
+        "createdAt": "2026-12-19T08:01:01.066Z",
+        "reason": "Frozen client spec: Quiet Instrument v2 --ground #e5e1d8 chosen by Cyril to match his live AdvisorPrep app; deliberate, not a reflex default"
+      }
+    ]
+  }
+}
