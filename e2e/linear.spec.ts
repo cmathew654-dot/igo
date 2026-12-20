@@ -241,3 +241,92 @@ test('M keeps the active case and scrub day across modes', async ({ page }) => {
   await expect(page.getByTestId('case-row-C03')).toHaveAttribute('aria-current', 'true')
   await expect(page.getByTestId('sim-day')).toHaveText('Day 9')
 })
+
+// ---------- Chart pass 1: the ECharts rule heatmap on the Rules tab ----------
+
+const heat = (page: Page) => page.getByTestId('rule-heatmap')
+const scores = (page: Page) => heat(page).getAttribute('data-scores')
+const stage = async (page: Page, id: string, col: number) => (await scores(page))!.split('|').find((r) => r.startsWith(`${id}:`))!.split(':')[1].split(' ')[col]
+
+/** Clicks the (row, col) square: the pixel comes from the wrapper box and the grid insets it publishes. */
+async function clickSquare(page: Page, row: number, col: number) {
+  await expect(heat(page).locator('canvas').first()).toBeVisible()
+  const [t, r, b, l] = (await heat(page).getAttribute('data-grid'))!.split(' ').map(Number)
+  const box = (await heat(page).boundingBox())!
+  await page.mouse.click(box.x + l + ((box.width - l - r) / 6) * (col + 0.5), box.y + t + ((box.height - t - b) / 4) * (row + 0.5))
+}
+
+async function openRules(page: Page) {
+  await page.getByTestId('tab-rules').click()
+  await expect(heat(page)).toHaveAttribute('data-scores', /^C01:.*\|C04:/)
+}
+
+test('heatmap: the chunk stays off the Overview; on Rules it follows the regime', async ({ page }, info) => {
+  const fetched = () => page.evaluate(() => performance.getEntriesByType('resource').some((e) => /RuleHeatmap/.test(e.name)))
+  expect(await fetched()).toBe(false)
+  await openRules(page)
+  expect(await fetched()).toBe(true)
+  await expect(heat(page)).toHaveAttribute('role', 'img')
+  await expect(heat(page)).toHaveAttribute('aria-label', /C01: \d+ blocked, \d+ due/)
+  await shot(page, info, 'linear-rules-heatmap')
+
+  const dual = await scores(page)
+  await sidebar(page, 'regime-BROKER_DEALER_FINRA')
+  await expect(heat(page)).not.toHaveAttribute('data-scores', dual!)
+  const bd = await scores(page)
+  await sidebar(page, 'regime-STANDALONE_RIA_CA')
+  await expect(heat(page)).not.toHaveAttribute('data-scores', bd!)
+  await expect(heat(page)).not.toHaveAttribute('data-scores', dual!)
+  await sidebar(page, 'regime-DUAL_REG_BD_CA')
+  await expect(heat(page)).toHaveAttribute('data-scores', dual!)
+})
+
+test('heatmap: Offline adds a blocker to C01 Release Gate; Tamper moves the row and Restore + Verify bring it back', async ({ page }) => {
+  await openRules(page)
+  const gate = await stage(page, 'C01', 5)
+  expect(gate).toMatch(/^3\.\d+$/)
+  const n = Number(gate.split('.')[1])
+
+  await page.getByTestId('tab-signals').click()
+  await page.getByTestId('adapter-OFFLINE').click()
+  await expect(page.getByTestId('signal-status')).toHaveText(/^TIMEOUT/)
+  await openRules(page)
+  expect(await stage(page, 'C01', 5)).toBe(`3.${n + 1}`)
+  await page.getByTestId('tab-signals').click()
+  await page.getByTestId('adapter-ANOMALY').click()
+  await expect(page.getByTestId('signal-status')).not.toContainText('awaiting')
+  await openRules(page)
+  expect(await stage(page, 'C01', 5)).toBe(gate)
+
+  const before = (await scores(page))!.split('|')[0]
+  await page.getByTestId('tab-activity').click()
+  await page.getByTestId('btn-tamper').click()
+  await expect(page.getByTestId('chain-verdict')).toHaveAttribute('data-ok', 'false')
+  await openRules(page)
+  expect((await scores(page))!.split('|')[0]).not.toBe(before)
+  await page.getByTestId('tab-activity').click()
+  await page.getByTestId('btn-restore').click()
+  await page.getByTestId('btn-verify').click()
+  await expect(page.getByTestId('chain-verdict')).toHaveAttribute('data-ok', 'true')
+  await openRules(page)
+  expect((await scores(page))!.split('|')[0]).toBe(before)
+})
+
+test('heatmap: a click opens the statute detail bar; a click on another row switches the case', async ({ page }, info) => {
+  await openRules(page)
+  await expect(page.getByTestId('detail-bar')).toHaveCount(0)
+  await clickSquare(page, 0, 1)
+  const bar = page.getByTestId('detail-bar')
+  await expect(bar).toBeVisible()
+  await expect(bar.locator('dt', { hasText: 'Citation' })).toBeVisible()
+  await expect(bar.locator('dt:has-text("Citation") + dd')).not.toBeEmpty()
+  await expect(bar).toContainText('2165')
+  await page.mouse.move(2, 2)
+  await expect(page.locator('.lin-heat-tip')).toBeHidden()
+  await shot(page, info, 'linear-rules-heatmap-detail')
+
+  await clickSquare(page, 1, 0)
+  await expect(page.getByTestId('case-row-C02')).toHaveAttribute('aria-current', 'true')
+  await expect(page.getByTestId('detail-bar')).toBeVisible()
+  await expect(page.getByTestId('detail-bar').locator('dt:has-text("Citation") + dd')).not.toBeEmpty()
+})

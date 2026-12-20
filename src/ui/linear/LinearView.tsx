@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useRef, useState, type ReactNode } from 'react'
 import { ChevronRight, Command, FileDown, Gauge, Inbox, Menu } from 'lucide-react'
 import type { CaseId, CaseState } from '../../types'
 import { TRUTH_LABELS } from '../../export/packet'
@@ -11,6 +11,10 @@ import { Wordmark } from '../Wordmark'
 import { Adapter } from '../AnalyticsRow'
 import { caseRow } from './overview'
 import { Overview } from './OverviewPanel'
+import { heatGrid } from './heatmap'
+
+// ECharts loads with the Rules tab, never on the Overview's first paint.
+const RuleHeatmap = lazy(() => import('./RuleHeatmap'))
 
 export type LinearTab = 'overview' | 'activity' | 'signals' | 'flow' | 'rules' | 'drafts'
 export const LINEAR_TABS: Array<[LinearTab, string]> = [
@@ -62,6 +66,8 @@ export interface LinearProps {
   matrix: ReactNode
   detail: ReactNode
   ledgerRail: ReactNode
+  cellSel: { case_id: CaseId; id: string } | null
+  onPickCell: (case_id: CaseId, id: string) => void
 }
 
 export function LinearView(p: LinearProps) {
@@ -239,8 +245,17 @@ export function LinearView(p: LinearProps) {
           {p.tab === 'flow' && <div className="desk-flow lin-flow">{p.flow}</div>}
           {p.tab === 'rules' && (
             <div className="lin-wide lin-rules">
-              {p.matrix}
+              <Suspense
+                fallback={
+                  <div className="lin-heat-scroll">
+                    <div className="lin-heat" aria-hidden="true" />
+                  </div>
+                }
+              >
+                <RuleHeatmap rows={heatGrid(p.states, state.case_id, p.columns)} selected={p.cellSel} onPick={p.onPickCell} />
+              </Suspense>
               {p.detail}
+              {p.matrix}
             </div>
           )}
           {p.tab === 'drafts' && (

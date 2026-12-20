@@ -1148,6 +1148,60 @@
   grid-template-columns: repeat(6, minmax(96px, 1fr));
 }
 
+/* Rule heatmap: sits on the canvas, one hairline under it before the detail bar and matrix */
+.lin-heat-scroll {
+  min-width: 0;
+  margin-bottom: 20px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border-faint-thin);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.lin-heat {
+  height: 300px;
+}
+.lin-rules > .desk-detail {
+  margin-bottom: 20px;
+}
+/* the caret points at the heatmap column above it (grid insets 108 / 20 px) */
+.lin-rules > .desk-detail::before {
+  left: calc(108px + (var(--col) + 0.5) / 6 * (100% - 128px));
+}
+@media (max-width: 639px) {
+  .lin-rules > .desk-detail::before {
+    display: none;
+  }
+}
+.lin-heat-tip {
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+}
+.lin-heat-tip-k {
+  color: var(--ink-muted);
+  font-size: 11px;
+}
+.lin-heat-tip-t {
+  margin-top: 2px;
+  color: var(--ink);
+  font-weight: var(--font-weight-semibold);
+}
+.lin-heat-tip-c {
+  color: var(--ink-2);
+}
+.lin-heat-tip-s {
+  margin-top: 6px;
+  color: var(--ink-muted);
+}
+.lin-heat-tip-s[data-score='3'] {
+  color: var(--error-text);
+}
+.lin-heat-tip-s[data-score='2'] {
+  color: var(--warning-text);
+}
+.lin-heat-tip-s[data-score='1'] {
+  color: var(--success-text);
+}
+
 .lin-foot {
   display: flex;
   flex-wrap: wrap;
@@ -1284,6 +1338,9 @@
   }
   .lin-foot {
     padding: 12px 16px;
+  }  /* six stages need ~60 px each: the heatmap scrolls sideways instead of the page */
+  .lin-heat {
+    min-width: 400px;
   }
 }
 @media print {
