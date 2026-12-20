@@ -108,7 +108,8 @@ function Treemap({ blocks, onSelect }: { blocks: ConveyorBlock[]; onSelect: (id:
   )
 }
 
-function Adapter({ s }: { s: CaseState }) {
+/** The 24-tick adapter health strip; the linear Signals tab mounts it on its own. */
+export function Adapter({ s }: { s: CaseState }) {
   const ticks = adapterTicks(s.adapter_mode)
   const ok = ticks.filter((t) => t === 'OK').length
   const offline = s.adapter_mode === 'OFFLINE'

@@ -3,9 +3,9 @@ import type { AdapterMode, CaseId, CaseState } from '../../types'
 import { CASES } from '../../fixtures/cases'
 import { mockAdapter } from '../../signal/mockAdapter'
 import { initialState, reducer } from '../../state/reducer'
-import { buildConveyor, buildTelemetry } from '../../desk/model'
+import { buildConveyor, buildMatrix, buildTelemetry } from '../../desk/model'
 import { derive } from '../view'
-import { caseRow, chips, verdict } from './overview'
+import { approveBar, caseRow, checklist, chips, clockCells, clockTicks, verdict } from './overview'
 
 async function withSignal(id: CaseId, mode: AdapterMode = CASES[id].default_adapter_mode): Promise<CaseState> {
   const response = await mockAdapter.request(CASES[id].signal_request, mode)
@@ -57,5 +57,55 @@ describe('linear overview', () => {
     }
     expect(rows[0].due).not.toBeNull()
     expect(rows[3].bucket).toBe('REVIEW')
+  })
+})
+
+describe('linear overview body', () => {
+  const R = 'Reviewed against the case file and the callback log.'
+  const cols = (s: CaseState, chainOk = true) => buildMatrix(derive(s), chainOk)
+
+  it('checklist is the Release Gate column minus the release cell, checked only when CLEARED', async () => {
+    const s = await withSignal('C04', 'CLEAN')
+    const rows = checklist(cols(s))
+    expect(rows.map((r) => r.cell.id)).toEqual(['gate-escrow_callback', 'signal', 'chain'])
+    expect(rows.map((r) => [r.label, r.cell.state, r.wash])).toEqual([
+      ['Escrow callback', 'BLOCKED', 'error'],
+      ['Identity signal', 'CLEARED', 'success'],
+      ['Ledger chain', 'CLEARED', 'success'],
+    ])
+    expect(checklist(cols(s, false))[2].cell.state).toBe('BLOCKED')
+  })
+
+  it('approve bar carries the exact blocker count, counts an offline signal, and turns released', async () => {
+    const c01 = approveBar(cols(await withSignal('C01')), derive(await withSignal('C01')))
+    expect(c01).toMatchObject({ status: 'blocked', text: '4 blockers', label: 'Approve Wire' })
+    expect(c01.action?.label).toBe('Approve')
+    const clean = await withSignal('C04', 'CLEAN')
+    expect(approveBar(cols(clean), derive(clean)).text).toBe('1 blocker')
+    const off = await withSignal('C04', 'OFFLINE')
+    expect(approveBar(cols(off), derive(off)).text).toBe('2 blockers')
+    const steps = [
+      { type: 'CLEAR_GATE', gate_id: 'escrow_callback', rationale: R },
+      { type: 'SET_ROLE', role: 'REGISTERED_PRINCIPAL_24' },
+    ] as const
+    const ready = steps.reduce(reducer, clean)
+    expect(approveBar(cols(ready), derive(ready))).toMatchObject({ status: 'ready', text: 'Ready to approve' })
+    const done = reducer(ready, { type: 'APPROVE_RELEASE', rationale: R })
+    expect(approveBar(cols(done), derive(done))).toMatchObject({ status: 'released', text: 'Released bd 0', action: null })
+  })
+
+  it('clock ticks sit at Day 0, 2, 15, 25, 55 from the hold and drop past the scrubber end', () => {
+    expect(clockTicks(null).map((t) => t.bd)).toEqual([0, 2, 15, 25, 55])
+    expect(clockTicks(null)[4].x).toBeCloseTo(55 / 58)
+    expect(clockTicks(10).map((t) => t.bd)).toEqual([10, 12, 25, 35])
+  })
+
+  it('clock cells are the Hold and Ext columns; RIA · CA quiets the FINRA extensions', async () => {
+    const s = await withSignal('C01')
+    expect(clockCells(cols(s)).map((r) => r.cell.id)).toEqual(['finra2165_hold_expiry', 'ca15630_2_delay_expiry', 'ext-internal', 'ext-agency', 'ext-ca'])
+    const ria = reducer(s, { type: 'SET_REGIME', regime: 'STANDALONE_RIA_CA' })
+    const m = Object.fromEntries(clockCells(cols(ria)).map((r) => [r.cell.id, r]))
+    expect(m['ext-internal']).toMatchObject({ quiet: true, cell: { state: 'N/A_REGIME' } })
+    expect(m['ext-ca'].quiet).toBe(false)
   })
 })

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
-import { OUT, loadRow, openLinear, scrubTo, watch } from './helpers'
+import { OUT, loadRow, openLinear, scrubTo, shot, watch } from './helpers'
 
 let w: ReturnType<typeof watch>
 test.beforeEach(async ({ page }) => {
@@ -88,4 +88,156 @@ test('keyboard: J/K and arrows step cases, Ctrl+K palette runs a command, Escape
   await page.locator('body').click({ position: { x: 2, y: 2 } })
   await page.keyboard.press('r')
   await expect(page.getByTestId('sim-day')).toHaveText('Day 0')
+})
+
+// ---------- Pass 2: the Overview body and the Signals walk ----------
+
+type Page = import('@playwright/test').Page
+const ov = (page: Page) => page.getByTestId('overview')
+const act = (page: Page, label: string) => page.getByTestId(`action-${label}`)
+const reason = (page: Page, label: string) => page.getByTestId(`reason-${label}`)
+
+/** Clicks a sidebar control (role, regime), opening the drawer below 1024 px and closing it after. */
+async function sidebar(page: Page, testid: string) {
+  const el = page.getByTestId(testid)
+  const drawer = page.viewportSize()!.width < 1024 // the sidebar is a drawer below 1024 px
+  if (drawer) {
+    await page.getByTestId('rail-queue').click({ timeout: 5000 })
+    await expect(page.getByTestId('linear-shell')).toHaveAttribute('data-drawer', 'true')
+  }
+  await el.click({ timeout: 5000 })
+  await expect(el.locator('input')).toBeChecked()
+  if (drawer) await page.locator('.lin-scrim').click({ position: { x: page.viewportSize()!.width - 8, y: 8 }, timeout: 5000 })
+  await expect(page.getByTestId('linear-shell')).not.toHaveAttribute('data-drawer', 'true')
+}
+
+test('C01 Overview: chips, the 4-row diff, and the split-wire switch updates the Prior 5-bd chip', async ({ page }, info) => {
+  await expect(page.getByTestId('chip-aggregate')).toHaveText('Prior 5-bd: $0 · +$185K req')
+  await expect(page.getByTestId('chip-signal')).toHaveText('MOCK 412ms')
+  await expect(page.getByTestId('diff').locator('tbody tr')).toHaveCount(4)
+  await expect(page.getByTestId('approve-bar')).toHaveAttribute('data-status', 'blocked')
+  await expect(page.getByTestId('approve-status')).toHaveText('4 blockers')
+  await expect(act(page, 'Approve')).toBeDisabled()
+  await expect(act(page, 'Approve')).toHaveText('Approve Wire')
+  await shot(page, info, 'linear-c01-overview')
+  await page.getByTestId('structuring-toggle').click()
+  await expect(page.getByTestId('structuring-toggle').locator('input')).toBeChecked()
+  await expect(page.getByTestId('chip-aggregate')).toHaveText('Prior 5-bd: $147K (3 × $49K sim) · +$185K req')
+  await shot(page, info, 'linear-overview-splits')
+})
+
+test('clock: typed Place hold, +10 bd, scrub to Day 16, extensions follow the regime', async ({ page }, info) => {
+  await sidebar(page, 'role-REGISTERED_PRINCIPAL_24')
+  await page.getByTestId('clock-finra2165_hold_expiry').click()
+  await expect(reason(page, 'Place hold')).toHaveValue('')
+  await expect(act(page, 'Place hold')).toBeDisabled()
+  await reason(page, 'Place hold').fill('New Wyoming LLC payee, contact details changed this week; nephew pushing.')
+  await act(page, 'Place hold').click()
+  await expect(ov(page)).toHaveAttribute('data-desk', 'HOLD_ACTIVE_INIT')
+  await expect(page.getByTestId('binding-deadline')).toBeVisible()
+  await expect(page.getByTestId('clock-finra2165_hold_expiry')).toBeDisabled()
+
+  await expect(page.getByTestId('clock-ext-internal')).toHaveAttribute('data-state', 'DUE')
+  await page.getByTestId('clock-ext-internal').click()
+  await page.getByTestId('use-suggestion-+10 bd').click()
+  await act(page, '+10 bd').click()
+  await expect(ov(page)).toHaveAttribute('data-desk', 'HOLD_EXT_INTERNAL')
+  await expect(page.getByTestId('clock-ext-internal')).toHaveAttribute('data-state', 'CLEARED')
+  // the CA delay runs out at T+15 too: only an agency request extends it (routine, pre-filled)
+  await page.getByTestId('clock-ext-ca').click()
+  await expect(reason(page, 'Log agency extension request')).not.toHaveValue('')
+  await act(page, 'Log agency extension request').click()
+  await expect(page.getByTestId('clock-ext-ca')).toHaveAttribute('data-state', 'CLEARED')
+
+  await scrubTo(page, 16)
+  await expect(ov(page)).toHaveAttribute('data-desk', 'HOLD_EXT_INTERNAL')
+  await expect(page.getByTestId('clock-ext-agency')).toHaveAttribute('data-state', 'DUE')
+  await expect(page.getByTestId('clock-ext-agency')).toBeEnabled()
+  await shot(page, info, 'linear-clock')
+
+  await sidebar(page, 'regime-STANDALONE_RIA_CA')
+  await expect(page.getByTestId('clock-ext-agency')).toHaveAttribute('data-state', 'N/A_REGIME')
+  await expect(page.getByTestId('clock-ext-agency')).toBeDisabled()
+  await expect(page.getByTestId('clock-ext-agency')).toContainText('not in this regime')
+  await expect(page.getByTestId('clock-ext-ca')).not.toHaveAttribute('data-state', 'N/A_REGIME')
+  await sidebar(page, 'regime-DUAL_REG_BD_CA')
+  await expect(page.getByTestId('clock-ext-agency')).toHaveAttribute('data-state', 'DUE')
+})
+
+test('Activity tamper shows BROKEN on the Overview ledger chip; Restore and Verify bring it back', async ({ page }, info) => {
+  await page.getByTestId('tab-activity').click()
+  await page.getByTestId('btn-tamper').click()
+  await expect(page.getByTestId('chain-verdict')).toHaveAttribute('data-ok', 'false')
+  await page.getByTestId('tab-overview').click()
+  await expect(page.getByTestId('chip-ledger')).toContainText('Ledger BROKEN')
+  await expect(page.getByTestId('check-chain')).toHaveAttribute('data-state', 'BLOCKED')
+  await shot(page, info, 'linear-tamper')
+  await page.getByTestId('tab-activity').click()
+  await page.getByTestId('btn-restore').click()
+  await page.getByTestId('btn-verify').click()
+  await expect(page.getByTestId('chain-verdict')).toHaveAttribute('data-ok', 'true')
+  await page.getByTestId('tab-overview').click()
+  await expect(page.getByTestId('chip-ledger')).toHaveText('Ledger Valid')
+  await expect(page.getByTestId('check-chain')).toHaveAttribute('data-state', 'CLEARED')
+})
+
+test('Signals Offline: TIMEOUT JSON and amber ticks; Approve Wire stays disabled and counts the signal blocker', async ({ page }, info) => {
+  await loadRow(page, 'C04')
+  await expect(page.getByTestId('approve-status')).toHaveText('1 blocker')
+  await page.getByTestId('tab-signals').click()
+  await page.getByTestId('adapter-OFFLINE').click()
+  await expect(page.getByTestId('signal-json')).toContainText('"status": "TIMEOUT"')
+  await expect(page.getByTestId('signal-status')).toHaveText(/^TIMEOUT · \d+ ms · /)
+  const adapter = page.getByTestId('ax-adapter')
+  await expect(adapter.locator('[data-status="TIMEOUT"]')).toHaveCount(6)
+  await expect(adapter.locator('[data-status="TIMEOUT"]').first()).toHaveCSS('background-color', 'rgb(240, 191, 0)')
+  await shot(page, info, 'linear-offline')
+  await page.getByTestId('tab-overview').click()
+  await expect(page.getByTestId('chip-signal')).toHaveText('TIMEOUT')
+  await expect(page.getByTestId('check-signal')).toHaveAttribute('data-state', 'BLOCKED')
+  await expect(page.getByTestId('approve-status')).toHaveText('2 blockers')
+  await expect(act(page, 'Approve')).toBeDisabled()
+  await page.getByTestId('approve-bar').scrollIntoViewIfNeeded()
+  await shot(page, info, 'linear-offline-overview')
+})
+
+test('C04 clears through the checklist with the right roles; Approve Wire turns green', async ({ page }, info) => {
+  await loadRow(page, 'C04')
+  await page.getByTestId('tab-signals').click()
+  await page.getByTestId('adapter-CLEAN').click()
+  await expect(page.getByTestId('signal-status')).not.toContainText('awaiting')
+  await page.getByTestId('tab-overview').click()
+  await expect(page.getByTestId('check-signal')).toHaveAttribute('data-state', 'CLEARED')
+
+  // the ops analyst logs the callback; a principal who cleared no gate approves
+  await page.getByTestId('check-gate-escrow_callback').getByRole('button').click()
+  await act(page, 'Log Callback').click()
+  await expect(page.getByTestId('check-gate-escrow_callback')).toHaveAttribute('data-state', 'CLEARED')
+  await expect(page.getByTestId('approve-bar')).toHaveAttribute('data-status', 'ready')
+  await sidebar(page, 'role-REGISTERED_PRINCIPAL_24')
+  await reason(page, 'Approve').fill('Callback ok')
+  await expect(act(page, 'Approve')).toBeDisabled()
+  await reason(page, 'Approve').fill('Escrow callback verified with the title officer; closing documented in Nov.')
+  await expect(act(page, 'Approve')).toBeEnabled()
+  await act(page, 'Approve').click()
+  await expect(page.getByTestId('approve-bar')).toHaveAttribute('data-status', 'released')
+  await expect(page.getByTestId('approve-status')).toHaveText('Released bd 0')
+  await expect(ov(page)).toHaveAttribute('data-desk', 'CLEARED_APPROVED')
+  await expect(page.getByTestId('case-row-C04')).toContainText('CLEAR')
+  await page.getByTestId('approve-bar').scrollIntoViewIfNeeded()
+  await shot(page, info, 'linear-c04-cleared')
+})
+
+test('M keeps the active case and scrub day across modes', async ({ page }) => {
+  await loadRow(page, 'C03')
+  await scrubTo(page, 9)
+  await page.locator('body').click({ position: { x: 2, y: 2 } })
+  await page.keyboard.press('m')
+  await expect(page.getByTestId('header')).toBeVisible()
+  await expect(page.getByTestId('conveyor-block-C03')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('sim-day')).toHaveText('Day 9')
+  await page.keyboard.press('m')
+  await expect(page.getByTestId('linear-shell')).toBeVisible()
+  await expect(page.getByTestId('case-row-C03')).toHaveAttribute('aria-current', 'true')
+  await expect(page.getByTestId('sim-day')).toHaveText('Day 9')
 })

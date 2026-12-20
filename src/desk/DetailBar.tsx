@@ -3,7 +3,8 @@ import type { CaseState, RationaleSource, ReviewerAction } from '../types'
 import { checkSteps, KEY_ACTIONS, MIN_REASON, type CellAction, type MatrixCell } from './model'
 import './desk.css'
 
-function ActionRow({ a, state, onAction }: { a: CellAction; state: CaseState; onAction: (steps: ReviewerAction[]) => void }) {
+/** One cell action: reason field, the rule's dry-run, Use suggestion. `label` only renames the button; testids keep the action's own label. */
+export function ActionRow({ a, state, onAction, label, className }: { a: CellAction; state: CaseState; onAction: (steps: ReviewerAction[]) => void; label?: string; className?: string }) {
   const main = a.steps[a.steps.length - 1]
   const suggestion = main.rationale
   const key = KEY_ACTIONS.has(main.type)
@@ -16,7 +17,7 @@ function ActionRow({ a, state, onAction }: { a: CellAction; state: CaseState; on
   const short = why.length < (key ? MIN_REASON : 1)
   const slug = a.label.replace(/\W+/g, '-')
   return (
-    <div className="desk-action" data-key={key}>
+    <div className={`desk-action ${className ?? ''}`} data-key={key}>
       <label className="desk-reason">
         <span className="desk-reason-k">{key ? 'Your reason (required)' : 'Reason'}</span>
         <textarea
@@ -42,7 +43,7 @@ function ActionRow({ a, state, onAction }: { a: CellAction; state: CaseState; on
             }
           }}
         >
-          {a.label}
+          {label ?? a.label}
         </button>
         {key && (
           <>

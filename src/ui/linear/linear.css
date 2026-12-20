@@ -658,6 +658,480 @@
   color: var(--error-text);
 }
 
+/* ---------- Overview body ---------- */
+.lin-sec {
+  margin-top: 40px;
+}
+.lin-h {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 10px;
+  font-size: 13px;
+  font-weight: var(--font-weight-semibold);
+  color: var(--ink);
+}
+.lin-h-meta {
+  font-size: 12px;
+  font-weight: var(--font-weight-normal);
+  color: var(--ink-muted);
+}
+.lin-note {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
+/* diff: horizontal hairlines only */
+.lin-diff {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.lin-diff :is(th, td) {
+  padding: 9px 12px 9px 0;
+  border-bottom: 1px solid var(--border-faint-thin);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: break-word;
+}
+.lin-diff thead th {
+  padding-top: 0;
+  font-size: 12px;
+  font-weight: var(--font-weight-medium);
+  color: var(--ink-muted);
+}
+.lin-diff thead th:first-child {
+  width: 30%;
+}
+.lin-diff tbody th {
+  font-weight: var(--font-weight-medium);
+  color: var(--ink-2);
+}
+.lin-diff-before {
+  color: var(--ink-muted);
+}
+.lin-diff-arrow {
+  margin: 0 6px;
+  vertical-align: -1px;
+  color: var(--ink-dim);
+}
+.lin-diff .lin-diff-when {
+  width: 96px;
+  padding-right: 0;
+  text-align: right;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 32 x 20 switch over a real checkbox */
+.lin-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  font-size: 13px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.lin-switch input {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: var(--switch-w);
+  height: var(--switch-h);
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.lin-switch-track {
+  position: relative;
+  flex: none;
+  width: var(--switch-w);
+  height: var(--switch-h);
+  border-radius: var(--radius-pill);
+  background: var(--border-solid);
+  transition: background-color var(--transition-duration);
+}
+.lin-switch-track::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ink);
+  transition: transform var(--transition-duration) var(--ease-out-quart);
+}
+.lin-switch input:checked + .lin-switch-track {
+  background: var(--indigo);
+}
+.lin-switch input:checked + .lin-switch-track::after {
+  transform: translateX(12px);
+}
+.lin-switch input:focus-visible + .lin-switch-track {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.lin-switch-meta {
+  color: var(--info-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* statutory clock: one bar, milestone ticks, binding marker (the 14 px thumb travels 7 px in from each end) */
+.lin-scrub {
+  --thumb-r: 7px;
+  position: relative;
+  padding-top: 4px;
+}
+.lin-scrub input {
+  display: block;
+  width: 100%;
+  height: 20px;
+  margin: 0;
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.lin-scrub input::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(to right, var(--indigo) calc(var(--p) * 100%), var(--border-solid) 0);
+}
+.lin-scrub input::-moz-range-track {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(to right, var(--indigo) calc(var(--p) * 100%), var(--border-solid) 0);
+}
+.lin-scrub input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 0 0 3px var(--bg-base);
+}
+.lin-scrub input::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.lin-ticks {
+  position: relative;
+  height: 18px;
+  margin-top: 2px;
+}
+.lin-tick,
+.lin-bind {
+  position: absolute;
+  left: calc(var(--thumb-r) + var(--x) * (100% - 2 * var(--thumb-r)));
+  transform: translateX(-50%);
+}
+.lin-tick {
+  top: 0;
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.lin-tick[data-past='true'] {
+  color: var(--ink);
+}
+.lin-bind {
+  top: -16px;
+  width: 2px;
+  height: 12px;
+  border-radius: 1px;
+  background: var(--red);
+}
+.lin-clock-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.lin-clock-acts li {
+  max-width: 100%;
+}
+.lin-cpill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  height: var(--btn-height);
+  padding: 0 12px;
+  border: 1px solid var(--border-thin);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+  transition: background-color var(--transition-duration), border-color var(--transition-duration);
+}
+.lin-cpill:hover:not(:disabled),
+.lin-cpill[aria-expanded='true'] {
+  border-color: var(--border-solid);
+  background: var(--bg-shade);
+}
+.lin-cpill:disabled {
+  cursor: default;
+  color: var(--ink-muted);
+  border-color: var(--border-faint-thin);
+}
+.lin-cpill-k {
+  flex: none;
+  white-space: nowrap;
+}
+.lin-cpill-sub {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: var(--font-weight-normal);
+  color: var(--ink-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.lin-cpill[data-wash='warning'] .lin-cpill-sub {
+  color: var(--warning-text);
+}
+.lin-cpill[data-wash='error'] .lin-cpill-sub {
+  color: var(--error-text);
+}
+.lin-cpill[data-wash='success'] .lin-cpill-sub {
+  color: var(--success-text);
+}
+
+/* expanded ActionRows: one surface step up */
+.lin-acts {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--border-thin);
+  border-radius: var(--radius-8);
+  background: var(--bg-backdrop);
+}
+.lin-checks .lin-acts {
+  margin: 0 0 12px 26px;
+}
+.lin-acts .desk-action + .desk-action {
+  border-top-style: solid;
+  border-top-color: var(--border-faint-thin);
+}
+.lin-act .desk-reason textarea {
+  min-height: 40px;
+  border-color: var(--border-thin);
+  border-radius: var(--radius-6);
+  background: var(--bg-base);
+}
+.lin-act .desk-reason-k {
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: var(--font-weight-medium);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.lin-act .desk-action-row .btn:not(:disabled):not(.btn-primary) {
+  border-color: var(--border-solid);
+}
+.lin-act .desk-count {
+  color: var(--error-text);
+}
+.lin-act .desk-count[data-ok='true'] {
+  color: var(--success-text);
+}
+.lin-act .desk-deny .desk-mono {
+  color: var(--error-text);
+}
+
+/* requirements checklist */
+.lin-checks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border-faint-thin);
+}
+.lin-checks > li {
+  border-bottom: 1px solid var(--border-faint-thin);
+}
+.lin-check-row {
+  display: grid;
+  grid-template-columns: var(--checkbox) minmax(0, 1fr) auto;
+  grid-template-areas: 'box label state' '. sub state';
+  align-items: center;
+  gap: 2px 12px;
+  width: 100%;
+  padding: 10px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lin-check-row:hover .lin-check-label {
+  color: #fff;
+}
+.lin-check {
+  grid-area: box;
+  display: grid;
+  place-items: center;
+  width: var(--checkbox);
+  height: var(--checkbox);
+  border: 1px solid var(--ink-dim);
+  border-radius: var(--radius-4);
+  transition: background-color var(--transition-duration), border-color var(--transition-duration);
+}
+.lin-check path {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+}
+.lin-check[data-on='true'] {
+  border-color: var(--indigo);
+  background: var(--indigo);
+}
+.lin-check[data-on='true'] path {
+  opacity: 1;
+}
+.lin-check-label {
+  grid-area: label;
+  font-size: 13px;
+  font-weight: var(--font-weight-medium);
+}
+.lin-check-sub {
+  grid-area: sub;
+  font-size: 12px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.lin-check-state {
+  grid-area: state;
+  font-size: 11px;
+  font-weight: var(--font-weight-medium);
+  letter-spacing: 0.02em;
+  color: var(--ink-muted);
+}
+.lin-check-state[data-wash='error'] {
+  color: var(--error-text);
+}
+.lin-check-state[data-wash='warning'] {
+  color: var(--warning-text);
+}
+.lin-check-state[data-wash='success'] {
+  color: var(--success-text);
+}
+
+/* sticky Approve bar at the foot of the canvas */
+.lin-approve {
+  position: sticky;
+  bottom: 12px;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 40px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-thin);
+  border-radius: var(--radius-12);
+  background: var(--bg-backdrop);
+  /* the opaque ground ring masks rows scrolling through the 12px gap below the pinned bar */
+  box-shadow: 0 12px 0 12px var(--bg-base), 0 16px 32px -8px rgb(0 0 0 / 0.9);
+}
+.lin-approve[data-status='ready'],
+.lin-approve[data-status='released'] {
+  border-color: var(--success-border);
+  background: var(--success-bg);
+}
+.lin-approve-status {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: var(--font-weight-semibold);
+  color: var(--error-text);
+  font-variant-numeric: tabular-nums;
+}
+.lin-approve:not([data-status='blocked']) .lin-approve-status {
+  color: var(--success-text);
+}
+.lin-approve-act {
+  flex: 1 1 100%;
+}
+.lin-approve .desk-reason {
+  margin-bottom: 6px;
+}
+.lin-approve-btn,
+.lin-act .desk-action-row .btn {
+  height: var(--btn-height);
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+}
+.lin-approve-btn:disabled {
+  border-color: var(--border-thin);
+  background: transparent;
+}
+.lin-approve[data-status='ready'] .desk-action-row .btn-primary:not(:disabled) {
+  border-color: var(--success-text);
+  background: var(--success-text);
+  color: var(--bg-marketing);
+}
+
+/* Signals tab */
+.lin-h2 {
+  margin-bottom: 20px;
+  font-size: 20px;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.012em;
+}
+.lin-signals .lin-seg {
+  max-width: 360px;
+}
+.lin-sig-status {
+  margin: 20px 0 8px;
+  font-size: 13px;
+  font-weight: var(--font-weight-medium);
+  color: var(--ink-2);
+}
+.lin-json {
+  max-height: 340px;
+  margin: 0;
+  padding: 12px 14px;
+  overflow: auto;
+  border: 1px solid var(--border-thin);
+  border-radius: var(--radius-8);
+  background: var(--bg-backdrop);
+  color: var(--ink-2);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.lin-signals .ax-panel {
+  margin-top: 20px;
+}
+
 /* mounted cockpit pieces */
 .lin-flow.desk-flow {
   position: relative;
@@ -766,6 +1240,44 @@
   }
   .lin-title {
     font-size: 24px;
+  }
+  /* a pinned bar would cover a quarter of a phone screen: it ends the page instead */
+  .lin-approve {
+    position: static;
+  }
+  /* Day 0 and Day 2 sit ~10 px apart at this width: drop the second label a line */
+  .lin-ticks {
+    height: 32px;
+  }
+  .lin-tick:nth-child(2) {
+    top: 14px;
+  }
+  /* the diff stacks: field and when on one line, before → requested under it */
+  .lin-diff,
+  .lin-diff tbody {
+    display: block;
+  }
+  .lin-diff thead {
+    display: none;
+  }
+  .lin-diff tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border-faint-thin);
+  }
+  .lin-diff :is(th, td) {
+    padding: 0;
+    border: 0;
+  }
+  .lin-diff td:not(.lin-diff-when) {
+    grid-column: 1 / -1;
+  }
+  .lin-diff .lin-diff-when {
+    grid-row: 1;
+    grid-column: 2;
+    width: auto;
   }
   .lin-tabs {
     padding: 8px 12px;

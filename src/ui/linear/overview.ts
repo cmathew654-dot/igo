@@ -2,7 +2,8 @@ import type { CaseState, ServicingEventType } from '../../types'
 import { CASES } from '../../fixtures/cases'
 import { deskState } from '../../state/selectors'
 import { usd } from '../../format'
-import { aggregateLabel, gateBucket, usdCompact, type ConveyorBlock, type GateBucket, type Telemetry } from '../../desk/model'
+import { aggregateLabel, CELL_SHORT, gateBucket, usdCompact, type CellAction, type CellState, type ColumnId, type ConveyorBlock, type GateBucket, type MatrixCell, type MatrixColumn, type Telemetry } from '../../desk/model'
+import { MAX_SCRUB_BD } from '../../desk/FlowControls'
 import { TC_STATUS_LABEL } from '../labels'
 import { derive, type View } from '../view'
 
@@ -88,5 +89,57 @@ export function caseRow(b: ConveyorBlock, s: CaseState): CaseRow {
     bucket: gateBucket(b.desk),
     // 'Thu Dec 17, 2026' -> 'Dec 17': the row has room for month and day only
     due: running ? derive(s).dateOfBd(s.hold.expires_bd!).replace(/^\w+ /, '').replace(/, \d{4}$/, '') : null,
+  }
+}
+
+// ---------- Overview body: every row is a buildMatrix cell, never a second copy of a rule ----------
+
+export const stateWash = (s: CellState): Wash | null => (s === 'CLEARED' ? 'success' : s === 'BLOCKED' ? 'error' : s === 'DUE' ? 'warning' : null)
+
+const cellsOf = (cols: MatrixColumn[], id: ColumnId) => cols.find((c) => c.id === id)?.cells ?? []
+
+export interface CellRow {
+  cell: MatrixCell
+  label: string // the matrix's short label where it has one
+  wash: Wash | null
+  quiet: boolean // N/A_REGIME or EXEMPT: shown, never actionable
+}
+const row = (cell: MatrixCell): CellRow => ({
+  cell,
+  label: CELL_SHORT[cell.id] ?? cell.label,
+  wash: stateWash(cell.state),
+  quiet: cell.state === 'N/A_REGIME' || cell.state === 'EXEMPT',
+})
+
+/** Requirements checklist: one row per Release Gate cell; the release cell itself is the Approve bar. */
+export const checklist = (cols: MatrixColumn[]): CellRow[] => cellsOf(cols, 'release').filter((c) => c.id !== 'approve').map(row)
+
+/** The actions under the statutory clock: the Hold and Ext columns' cells. */
+export const clockCells = (cols: MatrixColumn[]): CellRow[] => [...cellsOf(cols, 'hold'), ...cellsOf(cols, 'ext')].map(row)
+
+export const CLOCK_DAYS = [0, 2, 15, 25, 55]
+/** Milestone ticks in business days from the hold (from Day 0 until one is placed), as a 0..1 share of the scrubber. */
+export const clockTicks = (placedBd: number | null) =>
+  CLOCK_DAYS.map((n) => (placedBd ?? 0) + n)
+    .filter((bd) => bd <= MAX_SCRUB_BD)
+    .map((bd) => ({ bd, x: bd / MAX_SCRUB_BD }))
+
+export interface ApproveBar {
+  status: 'blocked' | 'ready' | 'released'
+  text: string // '4 blockers' · 'Ready to approve' · 'Released bd 3'
+  why: string // the release cell's blocker list, '' unless blocked
+  label: string
+  action: CellAction | null
+}
+/** The sticky Approve bar, read off the release cell: its blocker count, its state and its approve action. */
+export function approveBar(cols: MatrixColumn[], v: View): ApproveBar {
+  const cell = cellsOf(cols, 'release').find((c) => c.id === 'approve')!
+  const status = cell.state === 'CLEARED' ? 'released' : cell.state === 'BLOCKED' ? 'blocked' : 'ready'
+  return {
+    status,
+    text: status === 'blocked' ? cell.sub : status === 'ready' ? 'Ready to approve' : cell.sub.replace(/^r/, 'R'),
+    why: status === 'blocked' ? cell.why.replace(/^Blocked: /, '') : '',
+    label: NOUN[v.f.event.type] === 'wire' ? 'Approve Wire' : v.f.release_label,
+    action: cell.actions.find((a) => a.steps[a.steps.length - 1].type === 'APPROVE_RELEASE') ?? null,
   }
 }

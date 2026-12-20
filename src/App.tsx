@@ -277,7 +277,7 @@ export default function App() {
           }}
         />
       ) : (
-        <LinearView {...shared} states={states} tab={tab} onTab={setTab} onCockpit={() => setMode('cockpit')} onPalette={() => setPaletteOpen(true)} />
+        <LinearView {...shared} columns={columns} states={states} tab={tab} onTab={setTab} onCockpit={() => setMode('cockpit')} onPalette={() => setPaletteOpen(true)} />
       )}
       {/* Bottom-anchored so a refused click far down the page is seen; the reducer clears it on the next APPLIED action or case load. */}
       <div className="denial-slot" aria-live="polite" data-testid="denial-region">

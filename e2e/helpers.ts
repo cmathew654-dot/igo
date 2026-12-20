@@ -79,7 +79,8 @@ export async function shot(page: Page, info: TestInfo, state: string) {
   // The full-page capture resizes the page for a moment and drops the flow's WebGL layer at random (arcs and dots
   // blank in 3-6 of 12-24 desktop shots; two rAFs, preserveDrawingBuffer and a pinned still did not cure it), while
   // viewport captures were 12/12. So when the flow panel sits inside the viewport, paste a viewport capture of it in.
-  const box = await page.getByTestId('flow-panel').boundingBox()
+  const flow = page.getByTestId('flow-panel')
+  const box = (await flow.count()) ? await flow.boundingBox() : null // linear tabs mount no flow panel
   const vh = page.viewportSize()!.height
   if (!box || box.y < 0 || box.y + box.height > vh) return void writeFileSync(path, full)
   const clip = { x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width), height: Math.ceil(box.height) }

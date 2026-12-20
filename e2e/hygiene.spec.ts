@@ -194,7 +194,7 @@ test.describe('contrast', () => {
 
 /** The same overflow, text and contrast checks on the linear workbench, every viewport. */
 test.describe('linear hygiene', () => {
-  for (const tab of ['overview', 'activity', 'rules'] as const) {
+  for (const tab of ['overview', 'activity', 'signals', 'rules'] as const) {
     test(`linear ${tab}: no overflow, PT-only text, every visible text node meets WCAG AA`, async ({ page }, info) => {
       const w = watch(page)
       await openLinear(page)

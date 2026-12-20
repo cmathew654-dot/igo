@@ -2,13 +2,15 @@ import { useRef, useState, type ReactNode } from 'react'
 import { ChevronRight, Command, FileDown, Gauge, Inbox, Menu } from 'lucide-react'
 import type { CaseId, CaseState } from '../../types'
 import { TRUTH_LABELS } from '../../export/packet'
-import { adapterReadout, type ConveyorBlock, type Telemetry } from '../../desk/model'
+import type { ConveyorBlock, MatrixColumn, Telemetry } from '../../desk/model'
 import type { Dispatch, View } from '../view'
 import { Segmented } from '../controls'
-import { CASE_CLASS_LABEL, REGIMES, ROLES } from '../labels'
+import { ADAPTER_MODES, REGIMES, ROLES } from '../labels'
 import { Drafts } from '../Decision'
 import { Wordmark } from '../Wordmark'
-import { caseRow, chips, verdict } from './overview'
+import { Adapter } from '../AnalyticsRow'
+import { caseRow } from './overview'
+import { Overview } from './OverviewPanel'
 
 export type LinearTab = 'overview' | 'activity' | 'signals' | 'flow' | 'rules' | 'drafts'
 export const LINEAR_TABS: Array<[LinearTab, string]> = [
@@ -45,6 +47,7 @@ export interface LinearProps {
   dispatch: Dispatch
   blocks: ConveyorBlock[]
   telemetry: Telemetry
+  columns: MatrixColumn[]
   tab: LinearTab
   onTab: (t: LinearTab) => void
   brandOpen: 'payoff' | 'hover' | null
@@ -210,30 +213,27 @@ export function LinearView(p: LinearProps) {
         </div>
 
         <div className="lin-panel" id="lin-panel" role="tabpanel" aria-labelledby={`lin-tab-${p.tab}`} data-tab={p.tab}>
-          {p.tab === 'overview' && (
-            <article className="lin-doc" data-testid="overview">
-              <h2 className="lin-title" data-testid="verdict">
-                {verdict(v)}
-              </h2>
-              <p className="lin-sub">
-                {v.f.title} · {CASE_CLASS_LABEL[v.cls]}
-              </p>
-              <ul className="lin-chips" aria-label="Case status" data-testid="chip-row">
-                {chips(v, p.telemetry).map((c) => (
-                  <li key={c.id} className="lin-chip" data-wash={c.wash ?? undefined} data-testid={`chip-${c.id}`}>
-                    {c.wash && <span className="lin-dot" data-wash={c.wash} aria-hidden="true" />}
-                    {c.label}
-                  </li>
-                ))}
-              </ul>
-            </article>
-          )}
+          {p.tab === 'overview' && <Overview key={v.f.id} v={v} dispatch={dispatch} telemetry={p.telemetry} columns={p.columns} />}
           {p.tab === 'activity' && <div className="lin-wide">{p.ledgerRail}</div>}
           {p.tab === 'signals' && (
-            <div className="lin-doc">
-              <p className="lin-sub">
-                Mock identity adapter · <span className="lin-num" data-testid="signal-readout">{adapterReadout(state.adapter_mode, state.signal)}</span>
+            <div className="lin-doc lin-signals" data-testid="signals">
+              <h2 className="lin-h2">Identity signal</h2>
+              <Segmented
+                name="adapter"
+                legend="Mock identity adapter"
+                className="lin-seg"
+                value={state.adapter_mode}
+                options={ADAPTER_MODES}
+                onChange={(mode) => dispatch({ type: 'SET_ADAPTER_MODE', mode })}
+                testid={(m) => `adapter-${m}`}
+              />
+              <p className="lin-sig-status lin-num" data-testid="signal-status">
+                {state.signal ? `${state.signal.status} · ${state.signal.latency_ms} ms · ${state.signal.risk_band}` : `${state.adapter_mode} · awaiting signal`}
               </p>
+              <pre className="lin-json" data-testid="signal-json" tabIndex={0} aria-label="Signal response JSON">
+                {JSON.stringify(state.signal, null, 2)}
+              </pre>
+              <Adapter s={state} />
             </div>
           )}
           {p.tab === 'flow' && <div className="desk-flow lin-flow">{p.flow}</div>}
