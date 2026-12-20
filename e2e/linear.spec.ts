@@ -330,3 +330,69 @@ test('heatmap: a click opens the statute detail bar; a click on another row swit
   await expect(page.getByTestId('detail-bar')).toBeVisible()
   await expect(page.getByTestId('detail-bar').locator('dt:has-text("Citation") + dd')).not.toBeEmpty()
 })
+
+// ---------- Chart pass 2: the Observable Plot outlier scatter on Signals and Flow ----------
+
+const scatter = (page: Page) => page.getByTestId('outlier-scatter')
+const yOf = async (page: Page, sel: string) => {
+  const b = (await scatter(page).locator(sel).first().boundingBox())!
+  return b.y + b.height / 2
+}
+
+test('scatter: the chunk stays off the Overview; C01 Signals puts the $185K wire above the $10K median', async ({ page }, info) => {
+  const fetched = () => page.evaluate(() => performance.getEntriesByType('resource').some((e) => /OutlierScatter/.test(e.name)))
+  expect(await fetched()).toBe(false)
+  await page.getByTestId('tab-signals').click()
+  await expect(scatter(page).locator('svg')).toHaveCount(1)
+  expect(await fetched()).toBe(true)
+  expect(Number(await scatter(page).getAttribute('data-baseline'))).toBeGreaterThan(0)
+  await expect(scatter(page)).toHaveAttribute('data-splits', '0')
+  await expect(scatter(page).locator('g[aria-description="median"] line')).toHaveCount(1)
+  expect(await yOf(page, 'g[aria-description="active"] circle')).toBeLessThan(await yOf(page, 'g[aria-description="median"] line'))
+  await expect(page.locator('.lin-scatter-tag')).toHaveText('SYNTHETIC BASELINE')
+  await expect(page.getByTestId('signal-json')).toBeHidden()
+  await page.locator('.lin-raw > summary').click()
+  await expect(page.getByTestId('signal-json')).toBeVisible()
+  await page.locator('.lin-raw > summary').click()
+  await scatter(page).locator('g[aria-description="active"] circle').hover()
+  await expect(scatter(page).locator('g[aria-label="tip"] path').first()).toHaveCSS('fill', 'rgb(25, 29, 32)')
+  await expect(scatter(page)).toContainText('C01 request · $185,000')
+  // the full-page shot below drops the hover, so the dark tip gets its own capture
+  await scatter(page).screenshot({ path: `${OUT}/e2e-${info.project.name}-linear-signals-scatter-tip.png` })
+  await shot(page, info, 'linear-signals-scatter')
+  await page.mouse.move(2, 2)
+
+  const sw = page.getByTestId('structuring-toggle-scatter')
+  await sw.click()
+  await expect(scatter(page)).toHaveAttribute('data-splits', '3')
+  await expect(scatter(page).locator('g[aria-description="split"][stroke="#f0bf00"] circle')).toHaveCount(3)
+  await shot(page, info, 'linear-signals-scatter-splits')
+  await sw.click()
+  await expect(scatter(page)).toHaveAttribute('data-splits', '0')
+  await expect(scatter(page).locator('g[aria-description="split"] circle')).toHaveCount(0)
+
+  for (const [mode, fill] of [['CLEAN', '#27a644'], ['OFFLINE', '#f0bf00'], ['ANOMALY', '#eb5757']]) {
+    await page.getByTestId(`adapter-${mode}`).click()
+    await expect(scatter(page)).toHaveAttribute('data-active-fill', fill)
+    await expect(scatter(page).locator(`g[aria-description="active"][fill="${fill}"] circle`)).toHaveCount(1)
+  }
+})
+
+test('scatter: C02 has no median on file, so no baseline, no median line and an honest note', async ({ page }, info) => {
+  await loadRow(page, 'C02')
+  await page.getByTestId('tab-signals').click()
+  await expect(scatter(page).locator('svg')).toHaveCount(1)
+  await expect(scatter(page)).toHaveAttribute('data-baseline', '0')
+  await expect(scatter(page).locator('g[aria-description="median"]')).toHaveCount(0)
+  await expect(page.locator('.lin-scatter-tag')).toHaveCount(0)
+  await expect(page.getByTestId('structuring-toggle-scatter')).toHaveCount(0)
+  await expect(scatter(page).locator('g[aria-description="note"]')).toContainText(/No trailing 12-month disbursement\s*median on file/) // wrapped lines are tspans
+  await shot(page, info, 'linear-signals-scatter-c02')
+})
+
+test('scatter: the Flow tab shows it alongside the flow graph', async ({ page }, info) => {
+  await page.getByTestId('tab-flow').click()
+  await expect(scatter(page).locator('svg')).toHaveCount(1)
+  await expect(page.getByTestId('flow-panel')).toHaveAttribute('data-renderer', /^(webgl|svg)$/)
+  await shot(page, info, 'linear-flow-scatter')
+})

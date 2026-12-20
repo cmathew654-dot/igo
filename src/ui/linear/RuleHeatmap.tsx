@@ -25,7 +25,9 @@ const readTokens = (el: HTMLElement): Tokens => {
 
 /** Grid insets in px, also published on the wrapper so e2e can aim a click at a cell. */
 // narrow: two-line stage names need more room above the slider
-const insets = (narrow: boolean) => ({ top: 24, right: narrow ? 8 : 20, bottom: narrow ? 84 : 68, left: narrow ? 44 : 108 })
+const insets = (narrow: boolean) => ({ top: 24, right: narrow ? 2 : 20, bottom: narrow ? 84 : 68, left: narrow ? 36 : 108 })
+// below 640 px six columns get ~44 px each: short two-line stage names, no ×N counts in the squares
+const NARROW_STAGES = ['Trigger', 'Notice\nT+2', 'Hold\nT+15', 'Ext\n+10/30', 'Report', 'Release\nGate']
 
 function buildOption(rows: HeatRow[], t: Tokens, narrow: boolean, sel: { case_id: CaseId; id: string } | null) {
   const data = rows
@@ -72,7 +74,7 @@ function buildOption(rows: HeatRow[], t: Tokens, narrow: boolean, sel: { case_id
     grid: insets(narrow),
     xAxis: {
       type: 'category',
-      data: narrow ? STAGES.map((s) => s.replace(' ', '\n')) : STAGES,
+      data: narrow ? NARROW_STAGES : STAGES,
       splitArea: { show: false },
       axisLine: { lineStyle: { color: HAIRLINE } },
       axisTick: { show: false },
@@ -116,7 +118,10 @@ function buildOption(rows: HeatRow[], t: Tokens, narrow: boolean, sel: { case_id
           fontFamily: t.sans,
           fontSize: narrow ? 11 : 12,
           fontWeight: 600,
-          formatter: (p: { value: [number, number] }) => shortCode(rows[p.value[1]].cells[p.value[0]]),
+          formatter: (p: { value: [number, number] }) => {
+            const code = shortCode(rows[p.value[1]].cells[p.value[0]])
+            return narrow ? code.split(' ')[0] : code
+          },
         },
         itemStyle: { borderColor: t.bg, borderWidth: 3, borderRadius: 4 },
         emphasis: { itemStyle: { borderColor: t.muted, borderWidth: 2 } },

@@ -1132,6 +1132,96 @@
   margin-top: 20px;
 }
 
+/* Outlier scatter: the chart sits on the canvas, hairline grid, no card */
+.lin-scatter {
+  margin-top: 28px;
+}
+.lin-scatter-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 4px;
+}
+.lin-scatter-title {
+  font-size: 13px;
+  font-weight: var(--font-weight-semibold);
+  color: var(--ink);
+}
+.lin-scatter-tag {
+  height: 20px;
+  font-size: 10px;
+  font-weight: var(--font-weight-medium);
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+}
+.lin-scatter-switch {
+  margin: 0 0 0 auto;
+}
+.lin-scatter-plot {
+  height: 300px;
+}
+.lin-scatter-plot svg {
+  --plot-background: var(--bg-shade);
+}
+.lin-scatter-plot :is([aria-label$='tick label'], [aria-label='tip']) {
+  font-variant-numeric: tabular-nums;
+}
+.lin-scatter-plot [aria-label='tip'] text {
+  fill: var(--ink-2);
+}
+
+/* Raw JSON: collapsed under the health strip */
+.lin-raw {
+  margin-top: 20px;
+}
+.lin-raw > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border-radius: var(--radius-4);
+  font-size: 13px;
+  font-weight: var(--font-weight-medium);
+  color: var(--ink-muted);
+  list-style: none;
+  cursor: pointer;
+}
+.lin-raw > summary::-webkit-details-marker {
+  display: none;
+}
+.lin-raw > summary::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform var(--transition-duration) var(--ease-out-quart);
+}
+.lin-raw[open] > summary::before {
+  transform: translateY(-2px) rotate(45deg);
+}
+.lin-raw > summary:hover {
+  color: var(--ink);
+}
+.lin-raw > summary:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.lin-raw > .lin-json {
+  margin-top: 8px;
+}
+
+/* Flow tab: the scatter above the graph (the graph needs the full width to stay uncropped), shorter so the graph starts above the fold */
+.lin-flow-wrap > .lin-scatter {
+  max-width: 1120px;
+  margin: 0 auto 24px;
+}
+.lin-flow-wrap .lin-scatter-plot {
+  height: 220px;
+}
+
 /* mounted cockpit pieces */
 .lin-flow.desk-flow {
   position: relative;
@@ -1338,9 +1428,12 @@
   }
   .lin-foot {
     padding: 12px 16px;
-  }  /* six stages need ~60 px each: the heatmap scrolls sideways instead of the page */
-  .lin-heat {
-    min-width: 400px;
+  }
+  .lin-scatter-plot {
+    height: 240px;
+  }
+  .lin-scatter-switch {
+    margin-left: 0;
   }
 }
 @media print {

@@ -12,9 +12,42 @@ import { Adapter } from '../AnalyticsRow'
 import { caseRow } from './overview'
 import { Overview } from './OverviewPanel'
 import { heatGrid } from './heatmap'
+import { usd } from '../../format'
 
-// ECharts loads with the Rules tab, never on the Overview's first paint.
+// ECharts loads with the Rules tab and Plot with Signals or Flow, never on the Overview's first paint.
 const RuleHeatmap = lazy(() => import('./RuleHeatmap'))
+const OutlierScatter = lazy(() => import('./OutlierScatter'))
+
+/** "Disbursement outliers": header (SYNTHETIC BASELINE chip, split-wire switch) outside the lazy chunk, so only the plot waits. */
+function Scatter({ v, state, dispatch }: { v: View; state: CaseState; dispatch: Dispatch }) {
+  const f = v.f
+  return (
+    <section className="lin-scatter" aria-labelledby="lin-scatter-h">
+      <div className="lin-scatter-head">
+        <h3 className="lin-scatter-title" id="lin-scatter-h">
+          Disbursement outliers
+        </h3>
+        {f.event.trailing_12mo_median_disbursement_usd !== null && (
+          <span className="lin-chip lin-scatter-tag" title="Generated from the fixture's 12-month median; not real history">
+            SYNTHETIC BASELINE
+          </span>
+        )}
+        {f.structuring && (
+          <label className="lin-switch lin-scatter-switch" data-testid="structuring-toggle-scatter">
+            <input type="checkbox" role="switch" checked={state.structuring_on} onChange={(e) => dispatch({ type: 'TOGGLE_STRUCTURING', on: e.target.checked })} />
+            <span className="lin-switch-track" aria-hidden="true" />
+            <span>
+              Simulate {f.structuring.split_count} × {usd(f.structuring.split_amount_usd)} split wires
+            </span>
+          </label>
+        )}
+      </div>
+      <Suspense fallback={<div className="lin-scatter-plot" aria-hidden="true" />}>
+        <OutlierScatter f={f} s={state} />
+      </Suspense>
+    </section>
+  )
+}
 
 export type LinearTab = 'overview' | 'activity' | 'signals' | 'flow' | 'rules' | 'drafts'
 export const LINEAR_TABS: Array<[LinearTab, string]> = [
@@ -236,13 +269,22 @@ export function LinearView(p: LinearProps) {
               <p className="lin-sig-status lin-num" data-testid="signal-status">
                 {state.signal ? `${state.signal.status} · ${state.signal.latency_ms} ms · ${state.signal.risk_band}` : `${state.adapter_mode} · awaiting signal`}
               </p>
-              <pre className="lin-json" data-testid="signal-json" tabIndex={0} aria-label="Signal response JSON">
-                {JSON.stringify(state.signal, null, 2)}
-              </pre>
+              <Scatter v={v} state={state} dispatch={dispatch} />
               <Adapter s={state} />
+              <details className="lin-raw">
+                <summary>Raw JSON</summary>
+                <pre className="lin-json" data-testid="signal-json" tabIndex={0} aria-label="Signal response JSON">
+                  {JSON.stringify(state.signal, null, 2)}
+                </pre>
+              </details>
             </div>
           )}
-          {p.tab === 'flow' && <div className="desk-flow lin-flow">{p.flow}</div>}
+          {p.tab === 'flow' && (
+            <div className="lin-flow-wrap">
+              <Scatter v={v} state={state} dispatch={dispatch} />
+              <div className="desk-flow lin-flow">{p.flow}</div>
+            </div>
+          )}
           {p.tab === 'rules' && (
             <div className="lin-wide lin-rules">
               <Suspense
