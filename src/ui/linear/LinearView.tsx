@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronRight, Command, FileDown, Inbox, Menu } from 'lucide-react'
 import type { CaseId, CaseState } from '../../types'
 import { TRUTH_LABELS } from '../../export/packet'
@@ -12,7 +12,29 @@ import { Adapter } from '../AnalyticsRow'
 import { caseRow } from './overview'
 import { Overview } from './OverviewPanel'
 import { heatGrid } from './heatmap'
+import { HeatmapSkeleton, ScatterSkeleton } from './Skeletons'
 import { usd } from '../../format'
+import { prefersReducedMotion } from '../labels'
+
+/** Counts elapsed ms via rAF while an async identity signal is in flight (2C). */
+function useScanMs(active: boolean): number {
+  const [ms, setMs] = useState(0)
+  useEffect(() => {
+    if (!active || prefersReducedMotion()) {
+      setMs(0)
+      return
+    }
+    const t0 = performance.now()
+    let raf = 0
+    const tick = (now: number) => {
+      setMs(Math.round(now - t0))
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [active])
+  return ms
+}
 
 // ECharts loads with the Rules tab and Plot with Signals or Flow, never on the Overview's first paint.
 const RuleHeatmap = lazy(() => import('./RuleHeatmap'))
@@ -42,7 +64,7 @@ function Scatter({ v, state, dispatch }: { v: View; state: CaseState; dispatch: 
           </label>
         )}
       </div>
-      <Suspense fallback={<div className="lin-scatter-plot" aria-hidden="true" />}>
+      <Suspense fallback={<ScatterSkeleton />}>
         <OutlierScatter f={f} s={state} />
       </Suspense>
     </section>
@@ -111,6 +133,22 @@ export function LinearView(p: LinearProps) {
   }
   const openQueue = () => (narrow() ? setDrawer((d) => !d) : side.current?.querySelector<HTMLElement>('[aria-current="true"]')?.focus())
   const tabs = useRef<HTMLDivElement>(null)
+  const [rule, setRule] = useState<{ x: number; w: number }>({ x: 0, w: 0 })
+  const scanMs = useScanMs(state.signal === null)
+
+  // Measure the active tab button so the 3C accent rule glides smoothly across resize & switches.
+  useLayoutEffect(() => {
+    const bar = tabs.current
+    if (!bar) return
+    const sync = () => {
+      const btn = bar.querySelector<HTMLElement>(`[data-testid="tab-${p.tab}"]`)
+      if (btn) setRule({ x: btn.offsetLeft, w: btn.offsetWidth })
+    }
+    sync()
+    const ro = new ResizeObserver(sync)
+    ro.observe(bar)
+    return () => ro.disconnect()
+  }, [p.tab])
 
   return (
     <div className="lin" data-settle={p.settle} data-drawer={drawer} aria-hidden={p.hidden || undefined} data-testid="linear-shell">
@@ -243,9 +281,15 @@ export function LinearView(p: LinearProps) {
               {label}
             </button>
           ))}
+          <span
+            className="lin-tab-rule"
+            aria-hidden="true"
+            style={{ width: `${rule.w}px`, transform: `translateX(${rule.x}px)` }}
+          />
         </div>
 
         <div className="lin-panel" id="lin-panel" role="tabpanel" aria-labelledby={`lin-tab-${p.tab}`} data-tab={p.tab}>
+          <div className="lin-tab-stage" key={p.tab}>
           {p.tab === 'overview' && <Overview key={v.f.id} v={v} dispatch={dispatch} telemetry={p.telemetry} columns={p.columns} />}
           {p.tab === 'activity' && <div className="lin-wide">{p.ledgerRail}</div>}
           {p.tab === 'signals' && (
@@ -260,8 +304,15 @@ export function LinearView(p: LinearProps) {
                 onChange={(mode) => dispatch({ type: 'SET_ADAPTER_MODE', mode })}
                 testid={(m) => `adapter-${m}`}
               />
-              <p className="lin-sig-status lin-num" data-testid="signal-status">
-                {state.signal ? `${state.signal.status} · ${state.signal.latency_ms} ms · ${state.signal.risk_band}` : `${state.adapter_mode} · awaiting signal`}
+              <p className="lin-sig-status-row">
+                <span className="lin-sig-status lin-num" data-testid="signal-status" data-scan={state.signal === null || undefined}>
+                  {state.signal ? `${state.signal.status} · ${state.signal.latency_ms} ms · ${state.signal.risk_band}` : `${state.adapter_mode} · awaiting signal`}
+                </span>
+                {state.signal === null && (
+                  <span className="lin-scan-ms lin-num" aria-hidden="true">
+                    {scanMs} ms
+                  </span>
+                )}
               </p>
               <Scatter v={v} state={state} dispatch={dispatch} />
               <Adapter s={state} />
@@ -281,13 +332,7 @@ export function LinearView(p: LinearProps) {
           )}
           {p.tab === 'rules' && (
             <div className="lin-wide lin-rules">
-              <Suspense
-                fallback={
-                  <div className="lin-heat-scroll">
-                    <div className="lin-heat" aria-hidden="true" />
-                  </div>
-                }
-              >
+              <Suspense fallback={<HeatmapSkeleton />}>
                 <RuleHeatmap rows={heatGrid(p.states, state.case_id, p.columns)} selected={p.cellSel} onPick={p.onPickCell} />
               </Suspense>
               {p.detail}
@@ -302,6 +347,7 @@ export function LinearView(p: LinearProps) {
               <Drafts v={v} />
             </div>
           )}
+          </div>
         </div>
 
         <footer className="lin-foot" data-testid="truth-chip">

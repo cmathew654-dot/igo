@@ -49,7 +49,13 @@ export function Overview({ v, dispatch, telemetry, columns }: { v: View; dispatc
       </p>
       <ul className="lin-chips" aria-label="Case status" data-testid="chip-row">
         {chips(v, telemetry).map((c) => (
-          <li key={c.id} className="lin-chip" data-wash={c.wash ?? undefined} data-testid={`chip-${c.id}`}>
+          <li
+            key={c.id}
+            className="lin-chip"
+            data-wash={c.wash ?? undefined}
+            data-scan={c.id === 'signal' && s.signal === null ? 'true' : undefined}
+            data-testid={`chip-${c.id}`}
+          >
             {c.wash && <span className="lin-dot" data-wash={c.wash} aria-hidden="true" />}
             {c.label}
           </li>
