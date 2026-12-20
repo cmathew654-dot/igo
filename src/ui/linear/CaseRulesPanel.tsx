@@ -26,7 +26,7 @@ export function CaseRulesPanel({ v, dispatch }: { v: View; dispatch: Dispatch })
     <article className="lin-doc lin-case-rules" data-testid="case-rules">
       <h2 className="lin-h2">Rules for {f.client.display_name}</h2>
       <p className="lin-sub lin-rules-sub">
-        {applies.length} rule{applies.length === 1 ? '' : 's'} apply under the selected firm regime; {excluded.length} ruled out.
+        {applies.length} rule{applies.length === 1 ? ' applies' : 's apply'} under the selected firm regime; {excluded.length} ruled out.
       </p>
 
       <section className="lin-sec" aria-labelledby="cr-applies-h">

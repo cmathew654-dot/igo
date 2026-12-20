@@ -1,6 +1,23 @@
 import { useState, type CSSProperties } from 'react'
 import type { CaseState, RationaleSource, ReviewerAction } from '../types'
-import { checkSteps, KEY_ACTIONS, MIN_REASON, type CellAction, type MatrixCell } from './model'
+import { checkSteps, KEY_ACTIONS, MIN_REASON, RULE_SHORT, type CellAction, type CellState, type MatrixCell } from './model'
+
+const STATE_LABEL: Record<CellState, string> = {
+  BLOCKED: 'Blocked',
+  DUE: 'Due',
+  AVAILABLE: 'Available',
+  NOT_STARTED: 'Not started',
+  CLEARED: 'Done',
+  SUPPRESSED: 'Withheld',
+  EXEMPT: 'Exempt',
+  'N/A_REGIME': 'N/A',
+}
+const META_RULE_LABEL: Record<string, string> = {
+  GATE: 'Release check',
+  SIGNAL: 'Identity check',
+  CHAIN: 'Audit log',
+  RELEASE: 'Approval',
+}
 import './desk.css'
 
 /** One cell action: reason field, the rule's dry-run, Use suggestion. `label` only renames the button; testids keep the action's own label. */
@@ -65,7 +82,6 @@ export function ActionRow({ a, state, onAction, label, className }: { a: CellAct
         )}
         {!check.ok && (
           <span id={`desk-why-${slug}`} className="desk-deny">
-            {!check.message.startsWith(check.reason) && <span className="desk-mono">{check.reason} </span>}
             {check.message}
           </span>
         )}
@@ -85,7 +101,7 @@ export function DetailBar(props: { col: number; cell: MatrixCell; state: CaseSta
       style={{ '--col': props.col } as CSSProperties}
     >
       <header className="desk-detail-head">
-        <span className="desk-cell-state">{c.state}</span>
+        <span className="desk-cell-state">{STATE_LABEL[c.state]}</span>
         <h3>{c.label}</h3>
         <button type="button" className="btn btn-quiet btn-icon" onClick={props.onClose} aria-label="Close detail">
           Close
@@ -93,7 +109,7 @@ export function DetailBar(props: { col: number; cell: MatrixCell; state: CaseSta
       </header>
       <dl className="desk-detail-grid">
         <dt>Rule</dt>
-        <dd className="desk-mono">{c.rule_id}</dd>
+        <dd>{META_RULE_LABEL[c.rule_id] ?? RULE_SHORT[c.rule_id as keyof typeof RULE_SHORT] ?? c.rule_id}</dd>
         <dt>Why it applies</dt>
         <dd>{c.why}</dd>
         <dt>Citation</dt>

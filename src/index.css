@@ -830,17 +830,15 @@ pre.mono {
   letter-spacing: 0.08em;
 }
 .ledger {
-  max-height: 460px;
   margin: 12px 0 0;
   padding: 0;
-  overflow: auto;
   list-style: none;
   border-top: 1px solid var(--rule);
   border-bottom: 1px solid var(--rule);
   background: var(--card);
 }
-/* scroll edge: a fade pinned to the list's bottom, so a cut row reads as "more below" */
-.ledger::after {
+/* scroll edge only where the ledger itself scrolls (Cockpit dock-right) */
+.dock-right .ledger::after {
   content: '';
   position: sticky;
   bottom: 0;
@@ -1929,16 +1927,23 @@ pre.mono {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.ax-row.ax-row-duo {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ptable-scroll {
+  overflow-x: auto;
+}
 @media (max-width: 899px) {
   .ax-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .ax-panel:last-child {
+  .ax-row:not(.ax-row-duo) .ax-panel:last-child {
     grid-column: 1 / -1;
   }
 }
 @media (max-width: 639px) {
-  .ax-row {
+  .ax-row,
+  .ax-row.ax-row-duo {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -2034,8 +2039,7 @@ pre.mono {
     padding: 0 14px;
   }
   .draft-tabs {
-    overflow-x: auto;
-    scrollbar-width: thin;
+    flex-wrap: wrap;
   }
   .packet-head,
   .packet-body {

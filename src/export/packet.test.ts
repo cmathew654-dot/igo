@@ -86,12 +86,12 @@ describe('exam packet', () => {
     const csv = ledgerToCsv(ledger)
     expect(csv).not.toMatch(RAW_UTC)
     const rows = parseCsv(csv)
-    const head = ['seq', 'at_pt', 'sim_bd', 'case_id', 'actor_role', 'actor_name', 'action', 'outcome', 'rationale', 'timestamp_pt', 'detail_json', 'prev_hash', 'entry_hash']
+    const head = ['seq', 'sim_bd', 'case_id', 'actor_role', 'actor_name', 'action', 'outcome', 'rationale', 'timestamp_pt', 'detail_json', 'prev_hash', 'entry_hash']
     expect(rows[0]).toEqual(head)
     expect(rows).toHaveLength(5)
     const row = Object.fromEntries(head.map((h, i) => [h, rows[3][i]]))
     expect(JSON.parse(row.detail_json)).toEqual(ledger[2].detail)
     expect(row).toMatchObject({ actor_name: 'Marcus Ilunga', rationale: ledger[2].rationale, timestamp_pt: ledger[2].timestamp_pt, entry_hash: ledger[2].entry_hash })
-    expect(rows[1][1]).toContain('PT')
+    expect(row.timestamp_pt).toContain('PT')
   })
 })

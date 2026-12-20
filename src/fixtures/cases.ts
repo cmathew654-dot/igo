@@ -8,7 +8,7 @@ export const ACTOR_NAMES: Record<Role, string> = {
   REGISTERED_PRINCIPAL_24: 'Marcus Ilunga',
   CCO_COMPLIANCE: 'Ruth Okafor',
 }
-export const SIGNAL_ACTOR_NAME = 'Mock identity adapter'
+export const SIGNAL_ACTOR_NAME = 'Identity check service'
 
 const CLEAN_FIELDS: IdentitySignalFields = {
   risk_band: 'LOW',
@@ -107,7 +107,7 @@ const C01: CaseFixture = {
     CLEAN: CLEAN_FIELDS,
   },
   default_adapter_mode: 'ANOMALY',
-  release_label: 'Release Wire',
+  release_label: 'Approve Wire',
 }
 
 const C02: CaseFixture = {
@@ -182,7 +182,7 @@ const C02: CaseFixture = {
     CLEAN: { ...CLEAN_FIELDS, explain_codes: ['CLAIMANT_IDENTITY_CONSISTENT'] },
   },
   default_adapter_mode: 'CLEAN',
-  release_label: 'Distribute per Counsel',
+  release_label: 'Approve Distribution',
 }
 
 const C03: CaseFixture = {
@@ -246,23 +246,23 @@ const C03: CaseFixture = {
       email_age_days: 2,
       carrier_swap_flag: true,
       voip_flag: true,
-      sim_swap_indicator: true,
+      sim_swap_indicator: false,
       device_geo_mismatch: true,
       beneficiary_entity_match: null,
       trusted_contact_risk_overlap: false,
       synthetic_id_score: 0.14,
-      explain_codes: ['PHONE_TENURE_LT_7D', 'VOIP_LINE', 'SIM_SWAP_RECENT', 'DEVICE_GEO_MISMATCH', 'ATO_PATTERN_REAL_IDENTITY'],
+      explain_codes: ['PHONE_TENURE_LT_7D', 'VOIP_LINE', 'DEVICE_GEO_MISMATCH', 'ATO_PATTERN_REAL_IDENTITY'],
     },
     CLEAN: CLEAN_FIELDS,
   },
   default_adapter_mode: 'ANOMALY',
-  release_label: 'Release ACAT',
+  release_label: 'Approve ACAT',
 }
 
 const C04: CaseFixture = {
   id: 'C04',
   index: 4,
-  title: 'Clean control: real-estate closing',
+  title: 'Real-estate closing',
   client: {
     display_name: 'David & Linda Chen',
     ages: [71, 69],
@@ -283,7 +283,7 @@ const C04: CaseFixture = {
   exploitation_suspected: false,
   delta: [
     { field: 'Contact details', before: 'Unchanged 180 days', requested: 'Unchanged', changed: false, changed_hours_ago: null, severity: 'INFO' },
-    { field: 'Wire beneficiary', before: 'Closing documented 6 weeks ago', requested: 'First American Title Escrow #48291', changed: true, changed_hours_ago: null, severity: 'INFO' },
+    { field: 'Wire beneficiary', before: 'None on file', requested: 'First American Title Escrow #48291', changed: true, changed_hours_ago: null, severity: 'INFO' },
   ],
   red_flags: ['None. No contact changes in 180 days and the closing was documented 6 weeks before the request.'],
   trusted_contact: null,

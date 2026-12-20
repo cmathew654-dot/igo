@@ -2,7 +2,17 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { CELL_SHORT, tokenParts, type CellState, type MatrixColumn } from './model'
 import './desk.css'
 
-const LEGEND: CellState[] = ['BLOCKED', 'DUE', 'CLEARED', 'SUPPRESSED', 'EXEMPT', 'N/A_REGIME']
+const LEGEND: CellState[] = ['BLOCKED', 'DUE', 'AVAILABLE', 'NOT_STARTED', 'CLEARED', 'SUPPRESSED', 'EXEMPT', 'N/A_REGIME']
+const STATE_TEXT: Record<CellState, string> = {
+  BLOCKED: 'Blocked',
+  DUE: 'Due',
+  AVAILABLE: 'Available',
+  NOT_STARTED: 'Not started',
+  CLEARED: 'Done',
+  SUPPRESSED: 'Withheld',
+  EXEMPT: 'Exempt',
+  'N/A_REGIME': 'N/A',
+}
 const FLASH_MS = 700
 
 export function Matrix(props: { caseId: string; columns: MatrixColumn[]; selectedId: string | null; onSelectCell: (id: string) => void }) {
@@ -45,7 +55,7 @@ export function Matrix(props: { caseId: string; columns: MatrixColumn[]; selecte
         {LEGEND.filter((s) => counts.has(s)).map((s) => (
           <li key={s} data-state={s}>
             <span className="desk-legend-sw" aria-hidden="true" />
-            {s} <b>{counts.get(s)}</b>
+            {STATE_TEXT[s]} <b>{counts.get(s)}</b>
           </li>
         ))}
       </ul>
@@ -79,7 +89,7 @@ export function Matrix(props: { caseId: string; columns: MatrixColumn[]; selecte
                       onClick={() => props.onSelectCell(c.id)}
                     >
                       {flash && <span key={mem.until.get(c.id)} className="desk-cell-flash" aria-hidden="true" />}
-                      <span className="desk-cell-state">{c.state}</span>
+                      <span className="desk-cell-state">{STATE_TEXT[c.state]}</span>
                       <span className="desk-cell-label">
                         {tokenParts(CELL_SHORT[c.id] ?? c.label).map((p, i) => <Fragment key={i}>{i > 0 && <wbr />}{p}</Fragment>)}
                       </span>

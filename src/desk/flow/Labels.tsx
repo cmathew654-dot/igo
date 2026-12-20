@@ -12,6 +12,27 @@ interface Props {
 }
 
 // HTML labels over either renderer, so text uses the app fonts and every item is a focusable button.
+export function FlowLegend() {
+  return (
+    <dl className="flow-legend" aria-label="Legend">
+      {(['danger', 'warn', 'ok'] as const).map((t) => (
+        <div key={t}>
+          <dt>
+            <span className="flow-swatch" style={{ background: TONE_HEX[t] }} aria-hidden />
+          </dt>
+          <dd>{t}</dd>
+        </div>
+      ))}
+      <div>
+        <dt>
+          <span className="flow-legend-w" aria-hidden />
+        </dt>
+        <dd>width = $ / median</dd>
+      </div>
+    </dl>
+  )
+}
+
 export default function Labels({ lay, width, selectedId, hoverId, onHover, onSelect, emptyNote }: Props) {
   const lit = litSet(lay, hoverId)
   const cls = (id: string, base: string) =>
@@ -31,29 +52,20 @@ export default function Labels({ lay, width, selectedId, hoverId, onHover, onSel
           {c.empty && <span className="flow-col-none"> · none on file</span>}
         </span>
       ))}
-      <dl className="flow-legend" aria-label="Legend">
-        {(['danger', 'warn', 'ok'] as const).map((t) => (
-          <div key={t}>
-            <dt>
-              <span className="flow-swatch" style={{ background: TONE_HEX[t] }} aria-hidden />
-            </dt>
-            <dd>{t}</dd>
-          </div>
-        ))}
-        <div>
-          <dt>
-            <span className="flow-legend-w" aria-hidden />
-          </dt>
-          <dd>width = $ / median</dd>
-        </div>
-      </dl>
       {lay.links.map(({ link, peak, s, t }) => (
         <button
           key={link.id}
           type="button"
           data-testid={`flow-link-${link.id}`}
           className={cls(link.id, `flow-link-label${link.anomaly ? ' is-anomaly' : ''}`)}
-          style={lay.portrait ? { left: Math.max(s[0], t[0]) + 18, top: peak[1] } : { left: peak[0], top: peak[1] }}
+          style={
+            lay.portrait
+              ? {
+                  left: link.id.startsWith('money') ? Math.max(s[0], t[0]) + 18 : Math.max(s[0], t[0]) + 18,
+                  top: link.id === 'money' ? t[1] - 84 : link.id === 'delta-tc' ? peak[1] : peak[1],
+                }
+              : { left: link.id === 'delta-tc' ? (s[0] + peak[0]) / 2 + 12 : peak[0], top: peak[1] }
+          }
           aria-pressed={link.id === selectedId}
           {...hoverProps(link.id)}
         >

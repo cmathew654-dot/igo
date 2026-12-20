@@ -110,3 +110,11 @@ export function dayOf(from: CaseFixture | DateInt, bd: number): DateInt {
   const day0 = typeof from === 'number' ? from : effectiveDay0(from.event.requested_at_utc).day0
   return addBusinessDays(day0, bd)
 }
+
+/** ISO instant stamped at 9:30 AM PT on the case's simulated business day (never a weekend wall-clock mismatch). */
+export function simIsoUtc(from: CaseFixture | DateInt, bd: number): string {
+  const d = dayOf(from, bd)
+  const iso = toIso(d)
+  const offset = Number(ptParts.formatToParts(new Date(`${iso}T17:30:00Z`)).find((x) => x.type === 'hour')?.value) === 9 ? '17:30:00.000Z' : '16:30:00.000Z'
+  return `${iso}T${offset}`
+}

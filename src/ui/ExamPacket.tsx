@@ -79,6 +79,17 @@ export function ExportPanel({ v, ledger, chainOk, onPrint }: { v: View; ledger: 
   )
 }
 
+const ACTION_TEXT: Record<string, string> = {
+  PLACE_HOLD: 'Hold placed',
+  CLEAR_GATE: 'Requirement cleared',
+  EXTEND_INTERNAL_REVIEW: 'Internal extension (+10 bd)',
+  EXTEND_AGENCY_REPORTED: 'Agency extension (+30 bd)',
+  SUPPRESS_TC_NOTICE: 'Trusted contact notice withheld',
+  CCO_ESCALATE: 'Escalated to CCO',
+  REJECT_REQUEST: 'Rejected / exception taken',
+  APPROVE_RELEASE: 'Approved',
+}
+
 export function ExamPacket({ v, ledger, onClose, autoPrint = false }: { v: View; ledger: Ledger; onClose: () => void; autoPrint?: boolean }) {
   const [verdict, setVerdict] = useState<ChainVerdict | null>(null)
   const [generatedAt] = useState(() => new Date().toISOString())
@@ -161,15 +172,10 @@ export function ExamPacket({ v, ledger, onClose, autoPrint = false }: { v: View;
                 <dt>Firm regime</dt>
                 <dd>{REGIMES.find((r) => r.value === v.s.regime)!.long}</dd>
                 <dt>Status</dt>
-                <dd>
-                  {HOLD_STAGE_LABEL[packet.cover.status.hold_stage]} · {packet.cover.status.released ? 'released' : 'not released'} · Trusted Contact{' '}
-                  {TC_STATUS_LABEL[packet.cover.status.tc_status]}
-                  {packet.cover.status.tampered && ' · ledger tampered'}
-                </dd>
+                <dd>{HOLD_STAGE_LABEL[packet.cover.status.hold_stage]} · {packet.cover.status.released ? 'approved' : 'not approved'} · Trusted Contact {TC_STATUS_LABEL[packet.cover.status.tc_status]}{packet.cover.status.tampered && ' · ledger tampered'}</dd>
                 <dt>Generated</dt>
                 <dd>{packet.cover.generated_at_pt}</dd>
               </dl>
-              <p className="muted small">{packet.cover.truth_labels.join(' · ')}</p>
             </section>
 
             <section>
@@ -237,10 +243,11 @@ export function ExamPacket({ v, ledger, onClose, autoPrint = false }: { v: View;
             </section>
 
             <section>
-              <h3>Signed approvals</h3>
+              <h3>Recorded approvals</h3>
               {packet.approvals.length === 0 ? (
                 <p className="muted">No approvals recorded.</p>
               ) : (
+                <div className="ptable-scroll">
                 <table className="ptable">
                   <thead>
                     <tr>
@@ -255,9 +262,9 @@ export function ExamPacket({ v, ledger, onClose, autoPrint = false }: { v: View;
                     {packet.approvals.map((a) => (
                       <tr key={a.seq}>
                         <td className="num">{a.seq}</td>
-                        <td>{a.action}</td>
+                        <td>{ACTION_TEXT[a.action] ?? a.action}</td>
                         <td>{roleLabel(a.role)}</td>
-                        <td>{a.outcome}</td>
+                        <td>{a.outcome === 'APPLIED' ? 'Done' : 'Blocked'}</td>
                         <td>
                           {a.at_pt} · Day {a.sim_bd}
                         </td>
@@ -265,6 +272,7 @@ export function ExamPacket({ v, ledger, onClose, autoPrint = false }: { v: View;
                     ))}
                   </tbody>
                 </table>
+                </div>
               )}
             </section>
 

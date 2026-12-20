@@ -1,11 +1,7 @@
 import type { CSSProperties } from 'react'
 import type { CaseFixture, CaseId, CaseState } from '../types'
 import {
-  ADAPTER_SLOTS,
-  adapterReadout,
-  adapterTicks,
   fmtMultiple,
-  gateBucket,
   outflowBars,
   sliceTree,
   usdCompact,
@@ -61,7 +57,7 @@ function TreeNode({ n, total, onSelect }: { n: SliceNode<ConveyorBlock>; total: 
       </div>
     )
   const b = n.leaf
-  const bucket = gateBucket(b.desk)
+  const bucket = b.bucket
   const pct = Math.round((b.amount_usd / total) * 100)
   return (
     <button
@@ -86,7 +82,7 @@ function TreeNode({ n, total, onSelect }: { n: SliceNode<ConveyorBlock>; total: 
 
 function Treemap({ blocks, onSelect }: { blocks: ConveyorBlock[]; onSelect: (id: CaseId) => void }) {
   const total = blocks.reduce((a, b) => a + b.amount_usd, 0)
-  const count = (k: GateBucket) => blocks.filter((b) => gateBucket(b.desk) === k).length
+  const count = (k: GateBucket) => blocks.filter((b) => b.bucket === k).length
   return (
     <article className="ax-panel" data-testid="ax-treemap">
       <header className="ax-head">
@@ -108,47 +104,12 @@ function Treemap({ blocks, onSelect }: { blocks: ConveyorBlock[]; onSelect: (id:
   )
 }
 
-/** The 24-tick adapter health strip; the linear Signals tab mounts it on its own. */
-export function Adapter({ s }: { s: CaseState }) {
-  const ticks = adapterTicks(s.adapter_mode)
-  const ok = ticks.filter((t) => t === 'OK').length
-  const offline = s.adapter_mode === 'OFFLINE'
-  return (
-    <article className="ax-panel" data-testid="ax-adapter">
-      <header className="ax-head">
-        <h3>Identity service uptime</h3>
-        <span className="ax-meta">last {ADAPTER_SLOTS} checks</span>
-      </header>
-      <p className="ax-uptime" data-tone={offline ? 'warn' : 'ok'}>
-        <b>
-          {ok}/{ADAPTER_SLOTS}
-        </b>{' '}
-        OK
-        {offline && <span className="ax-timeouts"> · {ADAPTER_SLOTS - ok} TIMEOUT</span>}
-      </p>
-      <div className="ax-ticks">
-        {ticks.map((t, i) => (
-          <span key={i} role="img" className="ax-tick" data-status={t} aria-label={`Check ${i + 1} of ${ADAPTER_SLOTS}: ${t}`} />
-        ))}
-      </div>
-      <p className="ax-tick-axis" aria-hidden="true">
-        <span>oldest</span>
-        <span>now</span>
-      </p>
-      <p className="ax-readout" data-testid="ax-adapter-readout" data-tone={offline ? 'warn' : undefined}>
-        {adapterReadout(s.adapter_mode, s.signal)}
-      </p>
-    </article>
-  )
-}
-
-/** Three slim read-outs between the middle split and the dock. Render only: every number comes from desk/model. */
+/** Two clean read-outs (outflow vs baseline, queue risk). Filler uptime widget removed per audit. */
 export function AnalyticsRow(props: { f: CaseFixture; s: CaseState; blocks: ConveyorBlock[]; onSelect: (id: CaseId) => void }) {
   return (
-    <section className="ax-row" aria-label="Analytics" data-testid="analytics-row">
+    <section className="ax-row ax-row-duo" aria-label="Analytics" data-testid="analytics-row">
       <Outflow f={props.f} s={props.s} />
       <Treemap blocks={props.blocks} onSelect={props.onSelect} />
-      <Adapter s={props.s} />
     </section>
   )
 }

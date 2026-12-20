@@ -4,7 +4,7 @@ import type { ReviewerAction } from '../../types'
 import { usd } from '../../format'
 import { deskState } from '../../state/selectors'
 import { structuringAggregate } from '../../rules/engine'
-import type { MatrixColumn, Telemetry } from '../../desk/model'
+import { structuringLabel, type MatrixColumn, type Telemetry } from '../../desk/model'
 import { ActionRow } from '../../desk/DetailBar'
 import { MAX_SCRUB_BD } from '../../desk/FlowControls'
 import type { Dispatch, View } from '../view'
@@ -14,6 +14,8 @@ import { approveBar, checklist, chips, deadlinePlan, STATE_PLAIN, summary, verdi
 export function Overview({ v, dispatch, telemetry, columns }: { v: View; dispatch: Dispatch; telemetry: Telemetry; columns: MatrixColumn[] }) {
   const { f, s } = v
   const [open, setOpen] = useState<string | null>(null)
+  const [rejectOpen, setRejectOpen] = useState(false)
+  const [rejectText, setRejectText] = useState('')
   const onAction = (steps: ReviewerAction[]) => {
     steps.forEach((a) => dispatch(a))
     setOpen(null)
@@ -34,10 +36,10 @@ export function Overview({ v, dispatch, telemetry, columns }: { v: View; dispatc
   const unchanged = f.delta.filter((d) => !d.changed)
   const agg = structuringAggregate(f, s)
   const plan = deadlinePlan(v, columns)
-  const checks = checklist(columns)
+  const checks = checklist(columns, plan.placed)
   const bar = approveBar(columns, v)
   const totalReq = checks.length + (bar.needsCco ? 1 : 0)
-  const doneReq = checks.filter((r) => r.cell.state === 'CLEARED').length
+  const doneReq = checks.filter((r) => r.cell.state === 'CLEARED' || r.cell.state === 'SUPPRESSED').length
 
   const maxSpan = plan.milestones.length ? Math.max(plan.milestones[plan.milestones.length - 1].bd, 15) : 15
   const progressPct = plan.placed ? Math.min(100, Math.max(0, (s.scrub_bd / maxSpan) * 100)) : 0
@@ -83,7 +85,7 @@ export function Overview({ v, dispatch, telemetry, columns }: { v: View; dispatc
               <tr key={d.field} data-severity={d.severity}>
                 <th scope="row">{d.field}</th>
                 <td>
-                  <span className="lin-diff-before">{d.before}</span>
+                  <span className="lin-diff-before">{agg && d.field === 'Wire beneficiary' ? `${agg.count} prior transfers (test)` : d.before}</span>
                   <ArrowRight size={12} strokeWidth={1.75} aria-label="to" className="lin-diff-arrow" />
                   <span className="lin-diff-req">{d.requested}</span>
                 </td>
@@ -110,10 +112,7 @@ export function Overview({ v, dispatch, telemetry, columns }: { v: View; dispatc
             <label className="lin-switch" data-testid="structuring-toggle">
               <input type="checkbox" role="switch" checked={s.structuring_on} onChange={(e) => dispatch({ type: 'TOGGLE_STRUCTURING', on: e.target.checked })} />
               <span className="lin-switch-track" aria-hidden="true" />
-              <span>
-                Test cross-account structuring ({f.structuring.transfers.length} prior transfers across{' '}
-                {new Set(f.structuring.transfers.map((t) => t.account)).size} accounts in {f.structuring.window_bd} business days)
-              </span>
+              <span>{structuringLabel(f.structuring)}</span>
             </label>
             {agg && (
               <div className="lin-struct-panel" data-testid="structuring-detail">
@@ -137,19 +136,6 @@ export function Overview({ v, dispatch, telemetry, columns }: { v: View; dispatc
                     ))}
                   </tbody>
                 </table>
-        {unchanged.length > 0 && (
-          <details className="lin-raw lin-unchanged">
-            <summary>{unchanged.length} unchanged detail{unchanged.length === 1 ? '' : 's'}</summary>
-            <ul className="lin-unchanged-list">
-              {unchanged.map((d) => (
-                <li key={d.field}>
-                  <span>{d.field}</span>
-                  <span className="lin-h-meta">{d.requested}</span>
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
                 <p className="lin-struct-note">
                   <strong>{usd(agg.aggregate_usd)}</strong> prior + <strong>{usd(f.event.amount_usd)}</strong> today ={' '}
                   <strong>{usd(agg.aggregate_usd + f.event.amount_usd)}</strong> total across {agg.account_count} accounts. Every prior transfer stayed under the{' '}
@@ -201,7 +187,7 @@ export function Overview({ v, dispatch, telemetry, columns }: { v: View; dispatc
               ))}
             </ol>
 
-            <p className="lin-note lin-ext-note">{plan.extSummary}</p>
+            {plan.extSummary && <p className="lin-note lin-ext-note">{plan.extSummary}</p>}
 
             {!plan.placed && plan.placeRow && (
               <div className="lin-deadline-cta">
@@ -214,7 +200,7 @@ export function Overview({ v, dispatch, telemetry, columns }: { v: View; dispatc
                 >
                   Place Hold
                 </button>
-                {s.role === 'OPS_ANALYST' && <span className="lin-h-meta">Requires Principal · S24 or CCO role (switch in sidebar)</span>}
+                {s.role === 'OPS_ANALYST' && <span className="lin-h-meta">Requires Principal · S24 or CCO role</span>}
                 {actions(plan.placeRow)}
               </div>
             )}
@@ -283,7 +269,7 @@ export function Overview({ v, dispatch, telemetry, columns }: { v: View; dispatc
               <li key={r.cell.id} data-testid={`check-${r.cell.id}`} data-state={r.cell.state}>
                 {interactive ? (
                   <button type="button" className="lin-check-row" aria-expanded={open === r.cell.id} onClick={() => toggle(r.cell.id)}>
-                    <span className="lin-check" data-on={r.cell.state === 'CLEARED'} aria-hidden="true">
+                    <span className="lin-check" data-on={r.cell.state === 'CLEARED' || r.cell.state === 'SUPPRESSED'} aria-hidden="true">
                       <svg viewBox="0 0 14 14" width="14" height="14">
                         <path d="M3.5 7.2 6 9.6l4.5-5" />
                       </svg>
@@ -296,7 +282,7 @@ export function Overview({ v, dispatch, telemetry, columns }: { v: View; dispatc
                   </button>
                 ) : (
                   <div className="lin-check-row lin-check-static">
-                    <span className="lin-check" data-on={r.cell.state === 'CLEARED'} aria-hidden="true">
+                    <span className="lin-check" data-on={r.cell.state === 'CLEARED' || r.cell.state === 'SUPPRESSED'} aria-hidden="true">
                       <svg viewBox="0 0 14 14" width="14" height="14">
                         <path d="M3.5 7.2 6 9.6l4.5-5" />
                       </svg>
@@ -350,17 +336,51 @@ export function Overview({ v, dispatch, telemetry, columns }: { v: View; dispatc
 
       <div className="lin-approve" data-status={bar.status} data-testid="approve-bar">
         <p className="lin-approve-status">
-          <span className="lin-dot" data-wash={bar.status === 'blocked' ? 'error' : 'success'} aria-hidden="true" />
+          <span className="lin-dot" data-wash={bar.status === 'blocked' || bar.status === 'rejected' ? 'error' : 'success'} aria-hidden="true" />
           <span data-testid="approve-status" title={bar.why || undefined}>
             {bar.text}
           </span>
         </p>
+        {bar.status !== 'released' && bar.status !== 'rejected' && (
+          <button
+            type="button"
+            className="btn btn-quiet lin-reject-btn"
+            data-testid="btn-reject-open"
+            onClick={() => setRejectOpen((o) => !o)}
+          >
+            {v.f.event.type === 'FULL_ACAT_OUT' ? 'Take exception' : 'Reject'}
+          </button>
+        )}
         {bar.status === 'blocked' && (
           <button type="button" className="btn btn-primary lin-approve-btn" disabled data-testid="action-Approve">
             {bar.label}
           </button>
         )}
         {bar.status === 'ready' && bar.action && <ActionRow key={`${s.case_id}-approve`} a={bar.action} state={s} onAction={onAction} label={bar.label} className="lin-act lin-approve-act" />}
+        {rejectOpen && bar.status !== 'released' && bar.status !== 'rejected' && (
+          <div className="lin-reject-box" data-testid="reject-box">
+            <label className="desk-reason">
+              <span className="desk-reason-k">Reason for rejection / exception (min 20 characters)</span>
+              <textarea value={rejectText} rows={2} data-testid="reason-Reject" onChange={(e) => setRejectText(e.target.value)} />
+            </label>
+            <div className="desk-action-row">
+              <button
+                type="button"
+                className="btn btn-primary lin-approve-btn"
+                data-testid="action-Reject"
+                disabled={s.role === 'OPS_ANALYST' || rejectText.trim().length < 20}
+                onClick={() => {
+                  dispatch({ type: 'REJECT_REQUEST', rationale: rejectText.trim(), rationale_source: 'TYPED' })
+                  setRejectOpen(false)
+                  setRejectText('')
+                }}
+              >
+                Confirm {v.f.event.type === 'FULL_ACAT_OUT' ? 'exception' : 'rejection'}
+              </button>
+              {s.role === 'OPS_ANALYST' && <span className="lin-h-meta">Requires Principal · S24 or CCO role</span>}
+            </div>
+          </div>
+        )}
       </div>
     </article>
   )

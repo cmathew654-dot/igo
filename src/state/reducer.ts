@@ -23,7 +23,14 @@ export const DEFAULT_RATIONALE: Record<Exclude<ReviewerAction['type'], 'SUPPRESS
   LOG_CA_AGENCY_EXTENSION_REQUEST: 'The agency asked us to keep the delay in place.',
   FILE_WRITTEN_REPORT: 'Filed the written report that follows the phone report.',
   CCO_ESCALATE: 'Escalated to the CCO for a decision on the hold.',
-  APPROVE_RELEASE: 'Every required check is complete; approving the release.',
+  REJECT_REQUEST: 'Rejected the request / took exception pending client verification.',
+  APPROVE_RELEASE: 'Every required check is complete; approving the request.',
+}
+
+const ROLE_TEXT: Record<Role, string> = {
+  OPS_ANALYST: 'Ops Analyst',
+  REGISTERED_PRINCIPAL_24: 'Principal · S24',
+  CCO_COMPLIANCE: 'CCO',
 }
 
 export function initialState(case_id: CaseId, opts: { regime?: Regime; role?: Role; at_utc?: string } = {}): CaseState {
@@ -49,6 +56,7 @@ export function initialState(case_id: CaseId, opts: { regime?: Regime; role?: Ro
     structuring_on: false,
     tampered: false,
     released: null,
+    rejected: null,
     log: [
       {
         seq: 0,
@@ -199,13 +207,21 @@ function review(s: CaseState, a: ReviewerAction): Result {
       if (s.cco_escalated_bd !== null) return deny('ALREADY_DONE', 'The case is already escalated to the CCO.')
       return { next: { ...s, cco_escalated_bd: s.scrub_bd } }
 
+    case 'REJECT_REQUEST':
+      if (s.released !== null) return deny('ALREADY_DONE', 'The request is already approved.')
+      if (s.rejected !== null) return deny('ALREADY_DONE', 'The request is already rejected.')
+      if (!principal) return needPrincipal()
+      if (a.rationale.trim().length < MIN_RATIONALE_CHARS) return deny('RATIONALE_TOO_SHORT', `Write a rationale of at least ${MIN_RATIONALE_CHARS} characters.`)
+      return { next: { ...s, rejected: { by: s.role, sim_bd: s.scrub_bd }, hold: s.hold.stage === 'NONE' ? s.hold : { ...s.hold, stage: 'RELEASED' } } }
+
     case 'APPROVE_RELEASE': {
-      if (s.released !== null) return deny('ALREADY_DONE', 'The request is already released.')
+      if (s.released !== null) return deny('ALREADY_DONE', 'The request is already approved.')
+      if (s.rejected !== null) return deny('ALREADY_DONE', 'The request was rejected / exception taken.')
       if (!principal) return needPrincipal()
       const gate = releaseGate(f, s)
       if (!gate.allowed) return deny(gate.blockers[0].reason, gate.blockers[0].message)
       if (Object.values(s.gates_cleared).some((g) => g.by === s.role))
-        return deny('ROLE_NOT_AUTHORIZED', 'Dual control: the approver cannot be a role that cleared a gate on this case.')
+        return deny('ROLE_NOT_AUTHORIZED', 'Dual control: the approver cannot be a role that cleared a check on this case.')
       return { next: { ...s, released: { by: s.role, sim_bd: s.scrub_bd }, hold: { ...s.hold, stage: 'RELEASED' } } }
     }
   }
@@ -214,7 +230,7 @@ function review(s: CaseState, a: ReviewerAction): Result {
 const REVIEWER = new Set([
   'ACK_RULE', 'CLEAR_GATE', 'PLACE_HOLD', 'NOTIFY_AUTHORIZED_PARTIES', 'NOTIFY_TRUSTED_CONTACT', 'SUPPRESS_TC_NOTICE',
   'EXTEND_INTERNAL_REVIEW', 'LOG_AGENCY_REPORT', 'EXTEND_AGENCY_REPORTED', 'LOG_CA_AGENCY_EXTENSION_REQUEST',
-  'FILE_WRITTEN_REPORT', 'CCO_ESCALATE', 'APPROVE_RELEASE',
+  'FILE_WRITTEN_REPORT', 'CCO_ESCALATE', 'REJECT_REQUEST', 'APPROVE_RELEASE',
 ])
 const isReviewer = (a: StampedAction): a is ReviewerAction & { at_utc?: string } => REVIEWER.has(a.type)
 
@@ -236,7 +252,7 @@ export function reducer(s: CaseState, a: StampedAction): CaseState {
     case 'RESET':
       return initialState(s.case_id, { regime: s.regime, role: s.role, at_utc: a.at_utc })
     case 'SET_ROLE':
-      return { ...s, role: a.role }
+      return { ...s, role: a.role, log: append(s, a, 'APPLIED', detailOf(a), `Reviewer role switched to ${ROLE_TEXT[a.role]}.`) }
     case 'SCRUB_TO':
       return { ...s, scrub_bd: a.bd }
     case 'SET_TAMPERED':
@@ -245,15 +261,17 @@ export function reducer(s: CaseState, a: StampedAction): CaseState {
       const f = CASES[s.case_id]
       const next = { ...s, regime: a.regime }
       const basis = s.hold.stage === 'NONE' ? s.hold.basis : applicableRules(f, a.regime)
-      return { ...withClocks({ ...next, hold: { ...s.hold, basis } }), log: append(s, a, 'APPLIED', detailOf(a), `Regulatory regime set to ${a.regime}.`) }
+      return withClocks({ ...next, hold: { ...s.hold, basis } })
     }
     case 'SET_ADAPTER_MODE':
-      return { ...s, adapter_mode: a.mode, signal: null, log: append(s, a, 'APPLIED', detailOf(a), `Identity signal adapter switched to ${a.mode}.`) }
+      return { ...s, adapter_mode: a.mode, signal: null, log: append(s, a, 'APPLIED', detailOf(a), `Identity provider switched to ${a.mode.toLowerCase()}.`) }
     case 'SIGNAL_RECEIVED': {
-      const why = `Identity signal returned status ${a.response.status}, risk band ${a.response.risk_band}.`
+      const why = a.response.status === 'TIMEOUT' || a.response.status === 'UNAVAILABLE'
+        ? 'Identity check unavailable — manual review required.'
+        : `Identity check risk level: ${a.response.risk_band.toLowerCase()}.`
       return { ...s, signal: a.response, log: append(s, a, 'APPLIED', detailOf(a), why, SIGNAL_ACTOR_NAME) }
     }
     case 'TOGGLE_STRUCTURING':
-      return { ...s, structuring_on: a.on, log: append(s, a, 'APPLIED', detailOf(a), `Structuring view turned ${a.on ? 'on' : 'off'}.`) }
+      return { ...s, structuring_on: a.on }
   }
 }

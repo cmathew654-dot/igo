@@ -1,5 +1,6 @@
 import { formatIsoPT, usd } from '../format'
 import { structuringAggregate, trailingMultiple } from '../rules/engine'
+import { structuringLabel } from '../desk/model'
 import { Dot, Section } from './controls'
 import type { Dispatch, View } from './view'
 
@@ -57,10 +58,7 @@ export function EventDelta({ v, dispatch }: { v: View; dispatch: Dispatch }) {
         <div className="structuring" data-flagged={agg?.flagged ?? false}>
           <label className="switch" data-testid="structuring-toggle">
             <input type="checkbox" checked={s.structuring_on} onChange={(e) => dispatch({ type: 'TOGGLE_STRUCTURING', on: e.target.checked })} />
-            <span>
-              Test cross-account structuring ({f.structuring.transfers.length} transfers across{' '}
-              {new Set(f.structuring.transfers.map((t) => t.account)).size} accounts in {f.structuring.window_bd} business days)
-            </span>
+            <span>{structuringLabel(f.structuring)}</span>
           </label>
           <div className="agg" data-testid="rolling-aggregate">
             <span className="muted">Prior {f.structuring.window_bd}-bd household total</span>

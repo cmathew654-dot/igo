@@ -1,6 +1,7 @@
 import { Suspense, lazy, useState } from 'react'
 import type { FlowProps } from './types'
 import FlowFallback from './FlowFallback'
+import { FlowLegend } from './Labels'
 import './flow.css'
 
 const FlowCanvas = lazy(() => import('./FlowCanvas'))
@@ -38,6 +39,7 @@ export default function FlowPanel(props: FlowProps) {
           />
         </Suspense>
       )}
+      <FlowLegend />
     </div>
   )
 }

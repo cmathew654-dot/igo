@@ -51,7 +51,7 @@ export const STATUTES: Record<RuleId, StatuteRule> = {
     verified_on: '2026-12-18',
     params: { retention_years_floor: 6 },
     summary:
-      'Rule 2165(d) records (the hold, the reasonable-belief finding, who authorized it, the notices, the internal review and the reasons for any extension) state no retention period, so the FINRA 4511(b) 6-year floor applies. Production storage must meet SEA Rule 17a-4(f): either WORM or a time-stamped audit-trail system. This prototype only simulates an append-only SHA-256 chain in memory.',
+      'Rule 2165(d) records (the hold, the reasonable-belief finding, who authorized it, the notices, the internal review and the reasons for any extension) state no retention period, so the FINRA 4511(b) 6-year floor applies. Production storage must meet SEA Rule 17a-4(f): either WORM or a time-stamped audit-trail system.',
     exceptions: [],
   },
   CA_WIC_15630_2: {

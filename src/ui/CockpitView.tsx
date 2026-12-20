@@ -14,7 +14,7 @@ import { ExportPanel } from './ExamPacket'
 import { AnalyticsRow } from './AnalyticsRow'
 import { CASE_CLASS_LABEL } from './labels'
 import { Conveyor } from '../desk/Conveyor'
-import type { ConveyorBlock, Telemetry } from '../desk/model'
+import { DESK_LABEL, type ConveyorBlock, type Telemetry } from '../desk/model'
 
 type DockTab = 'delta' | 'drafts' | 'export'
 const DOCK_TABS: Array<[DockTab, string]> = [
@@ -75,8 +75,8 @@ export function CockpitView(p: CockpitProps) {
               <span className="desk-caption-id">{v.f.id}</span>
               <span>{v.f.client.display_name}</span>
               <span>{CASE_CLASS_LABEL[v.cls]}</span>
-              <span className="desk-caption-state" data-testid="desk-state">
-                {deskState(v.f, state)}
+              <span className="desk-caption-state" data-testid="desk-state" data-desk={deskState(v.f, state)}>
+                {DESK_LABEL[deskState(v.f, state)]}
               </span>
             </p>
             <h2 className="desk-title">{v.f.title}</h2>
@@ -124,7 +124,7 @@ export function CockpitView(p: CockpitProps) {
         <span>
           {BRAND.name} · {BRAND.expansion} · built by {BRAND.author}, {BRAND.authorCredentials}
         </span>
-        <span>Statute data verified {formatDateInt(toDateInt(RULESET_VERSION))} · all clocks computed in the browser, nothing leaves this page</span>
+        <span>Statute data verified {formatDateInt(toDateInt(RULESET_VERSION))} · all clocks computed in the browser</span>
       </footer>
     </div>
   )

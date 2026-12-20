@@ -1,8 +1,8 @@
 import type { CaseState, ServicingEventType } from '../../types'
 import { CASES } from '../../fixtures/cases'
-import { deskState } from '../../state/selectors'
+import { deskState, queueBucket, type QueueBucket } from '../../state/selectors'
 import { usd } from '../../format'
-import { CELL_SHORT, gateBucket, usdCompact, type CellAction, type CellState, type ColumnId, type ConveyorBlock, type GateBucket, type MatrixCell, type MatrixColumn, type Telemetry } from '../../desk/model'
+import { CELL_SHORT, usdCompact, type CellAction, type CellState, type ColumnId, type ConveyorBlock, type MatrixCell, type MatrixColumn, type Telemetry } from '../../desk/model'
 import { trailingMultiple } from '../../rules/engine'
 import { TC_STATUS_LABEL } from '../labels'
 import { derive, type View } from '../view'
@@ -16,17 +16,17 @@ const NOUN: Record<ServicingEventType, string> = {
   FULL_ACAT_OUT: 'ACAT transfer',
 }
 
-/** One-line verdict for the Overview title, e.g. 'Hold $185,000 wire pending review.' */
+/** One-line verdict for the Overview title, aligned strictly with queueBucket and available actions. */
 export function verdict(v: View): string {
   const what = `${usd(v.f.event.amount_usd)} ${NOUN[v.f.event.type]}`
   const desk = deskState(v.f, v.s)
   if (v.s.tampered) return `Hold ${what}: audit log failed integrity check.`
-  if (desk === 'CLEARED_APPROVED') return `Released ${what}.`
+  if (v.s.rejected) return `Rejected ${what} (exception logged).`
+  if (desk === 'CLEARED_APPROVED') return `Approved ${what}.`
   if (desk === 'EXPIRED_LOCKED') return `Hold on ${what} expired; escalate to CCO.`
-  if (v.posture === 'CLEARED') return `Clear to release ${what}.`
-  if (v.posture === 'HOLD') return `Hold ${what} pending review.`
-  if (v.posture === 'WARN') return `Review ${what} before release.`
-  return `${what[0].toUpperCase()}${what.slice(1)} in good order.`
+  if (v.posture === 'CLEARED') return `Ready to approve ${what}.`
+  if (v.cls === 'SPECIFIED_ADULT_EXPLOITATION_HOLD') return `Hold ${what} pending review.`
+  return `Review ${what} before approval.`
 }
 
 /** One plain-English sentence explaining what this case actually is, from real fixture facts. */
@@ -46,28 +46,29 @@ export function summary(v: View): string {
 export interface Chip {
   id: 'status' | 'deadline' | 'aggregate' | 'signal' | 'ledger' | 'tc'
   label: string
-  wash: Wash | null // null = a quiet neutral chip
+  wash: Wash | null
 }
 
+/** Verdict chip reads directly from queueBucket (single source of truth across sidebar, header, and Cockpit). */
 export function statusChip(v: View): Chip {
-  const desk = deskState(v.f, v.s)
-  if (desk === 'EXPIRED_LOCKED') return { id: 'status', label: 'Hold expired', wash: 'error' }
-  if (v.posture === 'CLEARED') return { id: 'status', label: desk === 'CLEARED_APPROVED' ? 'Released' : 'Ready to release', wash: 'success' }
-  if (v.posture === 'HOLD') {
-    const active = ['INITIAL', 'INTERNAL_EXTENSION', 'AGENCY_EXTENSION'].includes(v.s.hold.stage)
-    return { id: 'status', label: active ? 'Hold active' : 'Hold recommended', wash: 'error' }
+  const bucket = queueBucket(v.f, v.s)
+  if (bucket === 'REJECTED') return { id: 'status', label: 'Rejected', wash: 'error' }
+  if (bucket === 'EXPIRED') return { id: 'status', label: 'Hold expired', wash: 'error' }
+  if (bucket === 'CLEAR') return { id: 'status', label: 'Approved', wash: 'success' }
+  if (v.posture === 'CLEARED') return { id: 'status', label: 'Ready to approve', wash: 'success' }
+  if (bucket === 'HOLD') {
+    if (v.cls === 'SPECIFIED_ADULT_EXPLOITATION_HOLD') {
+      const active = ['INITIAL', 'INTERNAL_EXTENSION', 'AGENCY_EXTENSION'].includes(v.s.hold.stage)
+      return { id: 'status', label: active ? 'Hold active' : 'Hold recommended', wash: 'error' }
+    }
+    return { id: 'status', label: 'Hold review', wash: 'error' }
   }
-  if (v.posture === 'WARN') return { id: 'status', label: 'Review needed', wash: 'warning' }
-  return { id: 'status', label: 'In good order', wash: 'info' }
+  return { id: 'status', label: 'Review needed', wash: 'warning' }
 }
 
 const shortDay = (s: string) => s.replace(/, \d{4}$/, '')
 
-/**
- * Quiet, human-first metadata row under the verdict.
- * Debug/backend status (signal latency, healthy hash chain) lives in Signals and Activity,
- * only surfacing here when something is actually wrong (offline signal or tampered log).
- */
+/** Quiet, human-first metadata row under the verdict. Only surfaces system health when actually broken. */
 export function chips(v: View, t: Telemetry): Chip[] {
   const sig = v.s.signal
   const tc = v.f.trusted_contact
@@ -76,7 +77,7 @@ export function chips(v: View, t: Telemetry): Chip[] {
 
   if (holdRunning && v.s.hold.expires_bd !== null) {
     out.push({ id: 'deadline', label: `Hold ends ${shortDay(v.dateOfBd(v.s.hold.expires_bd))}`, wash: null })
-  } else if (v.cls === 'SPECIFIED_ADULT_EXPLOITATION_HOLD' && !v.s.released) {
+  } else if (v.cls === 'SPECIFIED_ADULT_EXPLOITATION_HOLD' && !v.s.released && !v.s.rejected) {
     out.push({ id: 'deadline', label: 'Hold clock not started yet', wash: null })
   }
 
@@ -104,7 +105,9 @@ export function chips(v: View, t: Telemetry): Chip[] {
     const first = tc.name.split(' ')[0]
     const status =
       v.s.tc.status === 'PENDING'
-        ? `notify within 2 bd of hold`
+        ? v.rails.finra
+          ? 'notify within 2 bd of hold'
+          : 'may notify (optional under CA rule)'
         : TC_STATUS_LABEL[v.s.tc.status]
     out.push({ id: 'tc', label: `${tc.relationship} ${first} on file · ${status}`, wash: null })
   } else {
@@ -120,20 +123,18 @@ export interface CaseRow {
   amount: string
   tone: ConveyorBlock['tone']
   active: boolean
-  bucket: GateBucket
-  due: string | null // binding hold date, only while a hold is running
+  bucket: QueueBucket
+  due: string | null
 }
 
 const HOLD_RUNNING: Array<CaseState['hold']['stage']> = ['INITIAL', 'INTERNAL_EXTENSION', 'AGENCY_EXTENSION']
 
-/** Sidebar row for one case: classifies from known case facts even before a user clicks it, so severity never jumps on click. */
+/** Sidebar row reads from the exact same queueBucket as the verdict chip and Cockpit tiles. */
 export function caseRow(b: ConveyorBlock, s: CaseState): CaseRow {
   const f = CASES[b.case_id]
   const running = HOLD_RUNNING.includes(s.hold.stage) && s.hold.expires_bd !== null
-  const staticHold =
-    b.desk === 'INTAKE' && (f.exploitation_suspected || f.client.deceased_days_ago !== null || f.delta.some((d) => d.severity === 'HOLD'))
-  const bucket: GateBucket = staticHold ? 'HOLD' : gateBucket(b.desk)
-  const tone: ConveyorBlock['tone'] = bucket === 'HOLD' || bucket === 'EXPIRED' ? 'danger' : bucket === 'CLEAR' ? 'ok' : 'warn'
+  const bucket = b.bucket
+  const tone: ConveyorBlock['tone'] = bucket === 'CLEAR' ? 'ok' : bucket === 'HOLD' || bucket === 'EXPIRED' || bucket === 'REJECTED' ? 'danger' : 'warn'
   return {
     id: b.case_id,
     client: f.client.display_name,
@@ -141,26 +142,29 @@ export function caseRow(b: ConveyorBlock, s: CaseState): CaseRow {
     tone,
     active: b.active,
     bucket,
-    // 'Thu Dec 17, 2026' -> 'Dec 17': the row has room for month and day only
     due: running ? derive(s).dateOfBd(s.hold.expires_bd!).replace(/^\w+ /, '').replace(/, \d{4}$/, '') : null,
   }
 }
 
-export const BUCKET_LABEL: Record<GateBucket, string> = {
+export const BUCKET_LABEL: Record<QueueBucket, string> = {
   HOLD: 'Hold',
   REVIEW: 'Review',
-  CLEAR: 'Cleared',
+  CLEAR: 'Approved',
   EXPIRED: 'Expired',
+  REJECTED: 'Rejected',
 }
 
 // ---------- Overview body: every row is a buildMatrix cell, never a second copy of a rule ----------
 
-export const stateWash = (s: CellState): Wash | null => (s === 'CLEARED' ? 'success' : s === 'BLOCKED' ? 'error' : s === 'DUE' ? 'warning' : null)
+export const stateWash = (s: CellState): Wash | null =>
+  s === 'CLEARED' ? 'success' : s === 'BLOCKED' ? 'error' : s === 'DUE' || s === 'AVAILABLE' ? 'warning' : null
 
 export const STATE_PLAIN: Record<CellState, string> = {
   CLEARED: 'Done',
   BLOCKED: 'Needed',
   DUE: 'Open',
+  NOT_STARTED: 'Not started',
+  AVAILABLE: 'Available',
   SUPPRESSED: 'Withheld',
   EXEMPT: 'N/A',
   'N/A_REGIME': 'N/A',
@@ -170,9 +174,9 @@ const cellsOf = (cols: MatrixColumn[], id: ColumnId) => cols.find((c) => c.id ==
 
 export interface CellRow {
   cell: MatrixCell
-  label: string // the matrix's short label where it has one
+  label: string
   wash: Wash | null
-  quiet: boolean // N/A_REGIME or EXEMPT: shown, never actionable
+  quiet: boolean
 }
 const row = (cell: MatrixCell): CellRow => ({
   cell,
@@ -181,31 +185,48 @@ const row = (cell: MatrixCell): CellRow => ({
   quiet: cell.state === 'N/A_REGIME' || cell.state === 'EXEMPT',
 })
 
-/** Requirements checklist: human action items + CCO escalation during a statutory hold + system checks only when actually broken. */
-export const checklist = (cols: MatrixColumn[]): CellRow[] =>
-  cellsOf(cols, 'release')
-    .filter((c) => c.id !== 'approve')
-    .map(row)
+/**
+ * Requirements checklist: includes human gates, system checks, AND active statutory notices/reports
+ * so the reviewer can never approve a wire with unmet statutory duties.
+ */
+export const checklist = (cols: MatrixColumn[], holdActive = false): CellRow[] => {
+  const rel = cellsOf(cols, 'release').filter((c) => c.id !== 'approve')
+  const duties = [...cellsOf(cols, 'reporting'), ...cellsOf(cols, 'notice')].filter((c) => {
+    if (c.state === 'N/A_REGIME' || c.state === 'EXEMPT') return false
+    if (c.id === 'ca15630_2_report_initial') return true
+    if (holdActive) return c.id.includes('notify_') || c.id === 'ca15630_2_written_report' && c.state !== 'NOT_STARTED'
+    return false
+  })
+  return [...rel, ...duties].map(row)
+}
 
 export interface ApproveBar {
-  status: 'blocked' | 'ready' | 'released'
-  text: string // '4 steps remaining' · 'Ready to approve' · 'Released · Fri Dec 18, 2026'
-  why: string // the release cell's blocker list, '' unless blocked
+  status: 'blocked' | 'ready' | 'released' | 'rejected'
+  text: string
+  why: string
   label: string
   needsCco: boolean
   action: CellAction | null
 }
 
-/** The sticky Approve bar count matches the exact incomplete actionable requirements above (single source of truth). */
+/** Bottom bar count strictly equals the exact incomplete checklist rows above + CCO escalation if required. */
 export function approveBar(cols: MatrixColumn[], v: View): ApproveBar {
+  if (v.s.rejected) {
+    return {
+      status: 'rejected',
+      text: `Rejected · ${v.dateOfBd(v.s.rejected.sim_bd)}`,
+      why: '',
+      label: v.f.release_label,
+      needsCco: false,
+      action: null,
+    }
+  }
   const cell = cellsOf(cols, 'release').find((c) => c.id === 'approve')!
   const status = cell.state === 'CLEARED' ? 'released' : cell.state === 'BLOCKED' ? 'blocked' : 'ready'
-  const items = checklist(cols)
-  const openCount = items.filter((r) => r.cell.state !== 'CLEARED').length
-  const needsCco =
-    ['INITIAL', 'INTERNAL_EXTENSION', 'AGENCY_EXTENSION'].includes(v.s.hold.stage) &&
-    (v.s.hold.basis.includes('FINRA_2165') || v.s.hold.basis.includes('CA_WIC_15630_2')) &&
-    v.s.cco_escalated_bd === null
+  const holdActive = HOLD_RUNNING.includes(v.s.hold.stage) && (v.s.hold.basis.includes('FINRA_2165') || v.s.hold.basis.includes('CA_WIC_15630_2'))
+  const items = checklist(cols, holdActive)
+  const openCount = items.filter((r) => r.cell.state !== 'CLEARED' && r.cell.state !== 'SUPPRESSED').length
+  const needsCco = holdActive && v.s.cco_escalated_bd === null
   const remaining = openCount + (needsCco ? 1 : 0)
   const text =
     status === 'blocked'
@@ -213,13 +234,13 @@ export function approveBar(cols: MatrixColumn[], v: View): ApproveBar {
       : status === 'ready'
         ? 'Ready to approve'
         : v.s.released
-          ? `Released · ${v.dateOfBd(v.s.released.sim_bd)}`
-          : 'Released'
+          ? `Approved · ${v.dateOfBd(v.s.released.sim_bd)}`
+          : 'Approved'
   return {
     status,
     text,
     why: status === 'blocked' ? cell.why.replace(/^Blocked: /, '') : '',
-    label: NOUN[v.f.event.type] === 'wire' ? 'Approve Wire' : v.f.release_label,
+    label: v.f.release_label,
     needsCco,
     action: cell.actions.find((a) => a.steps[a.steps.length - 1].type === 'APPROVE_RELEASE') ?? null,
   }
@@ -247,16 +268,16 @@ export interface DeadlinePlan {
   milestones: DeadlineMilestone[]
   extSummary: string
   placeRow: CellRow | null
-  nextRows: CellRow[] // contextual actions while a hold is active or expired
+  nextRows: CellRow[]
 }
 
-/** Real calendar deadlines computed from Day 0 (before hold) or placed_bd (after hold). */
+/** Real calendar deadlines computed from preview date (before hold) or placed_bd (after hold). */
 export function deadlinePlan(v: View, cols: MatrixColumn[]): DeadlinePlan {
   const { s, rails } = v
   const all = clockCells(cols)
   const applicable = v.cls === 'SPECIFIED_ADULT_EXPLOITATION_HOLD'
   const placed = HOLD_RUNNING.includes(s.hold.stage) && s.hold.placed_bd !== null
-  const base = s.hold.placed_bd ?? 0
+  const base = placed ? s.hold.placed_bd! : s.scrub_bd
   const bindingBd = placed ? s.hold.expires_bd : null
 
   const placeRow =
@@ -274,7 +295,7 @@ export function deadlinePlan(v: View, cols: MatrixColumn[]): DeadlinePlan {
     return {
       applicable: false,
       placed: false,
-      anchorDate: v.dateOfBd(0),
+      anchorDate: v.dateOfBd(s.scrub_bd),
       currentBd: s.scrub_bd,
       bindingBd: null,
       bindingDate: null,
@@ -285,7 +306,14 @@ export function deadlinePlan(v: View, cols: MatrixColumn[]): DeadlinePlan {
     }
   }
 
-  const tcName = v.f.trusted_contact ? ` & ${v.f.trusted_contact.relationship.toLowerCase()} ${v.f.trusted_contact.name.split(' ')[0]}` : ''
+  const tcFirst = v.f.trusted_contact ? v.f.trusted_contact.name.split(' ')[0] : null
+  const notifyLabel =
+    rails.finra && rails.ca
+      ? `Notify parties, APS/LE/DFPI${tcFirst ? ` & ${tcFirst}` : ''}`
+      : rails.ca
+        ? 'Notify parties, APS, law enforcement & DFPI'
+        : `Notify parties${tcFirst ? ` & ${v.f.trusted_contact!.relationship.toLowerCase()} ${tcFirst}` : ''}`
+
   const milestones: DeadlineMilestone[] = [
     {
       id: 'placed',
@@ -297,10 +325,10 @@ export function deadlinePlan(v: View, cols: MatrixColumn[]): DeadlinePlan {
     },
     {
       id: 'notify',
-      label: `Notify parties${tcName}`,
+      label: notifyLabel,
       date: shortDay(v.dateOfBd(base + 2)),
       bd: base + 2,
-      done: s.parties_notified_bd !== null && (!v.f.trusted_contact || s.tc.status !== 'PENDING'),
+      done: s.parties_notified_bd !== null && (!rails.finra || !v.f.trusted_contact || s.tc.status !== 'PENDING'),
       active: placed && s.scrub_bd <= base + 2,
     },
     {
@@ -313,7 +341,6 @@ export function deadlinePlan(v: View, cols: MatrixColumn[]): DeadlinePlan {
     },
   ]
 
-  // Earliest clock binds: under Dual (BD + CA), CA caps at 25 bd even if FINRA would allow 55 bd after agency report.
   const bindingMaxBd = rails.ca ? base + 25 : base + 55
   const endBd = bindingBd ?? bindingMaxBd
   if (placed && bindingBd !== null && bindingBd > base + 15) {
@@ -336,12 +363,25 @@ export function deadlinePlan(v: View, cols: MatrixColumn[]): DeadlinePlan {
     })
   }
 
+  // Show only unapplied extensions; hide summary once none remain.
+  const remainingParts: string[] = []
+  if (rails.finra && s.hold.stage !== 'INTERNAL_EXTENSION' && s.hold.stage !== 'AGENCY_EXTENSION') {
+    remainingParts.push(`+10 bd internal review to ${v.dateOfBd(base + 25)}`)
+  }
+  if (rails.finra && s.hold.stage !== 'AGENCY_EXTENSION') {
+    remainingParts.push(`+30 bd after agency report to ${v.dateOfBd(base + 55)}`)
+  }
+  if (rails.ca && !s.ca_extension_requested_by) {
+    remainingParts.push(`CA delay extends to ${v.dateOfBd(base + 25)} only if APS, law enforcement, or DFPI requests it`)
+  }
   const extSummary =
-    rails.finra && rails.ca
-      ? `Earliest clock binds: CA delays cap at ${v.dateOfBd(base + 25)} (25 bd, only if APS, law enforcement, or DFPI asks). FINRA alone allows up to ${v.dateOfBd(base + 55)} (55 bd) after an agency report.`
-      : rails.finra
-        ? `Extensions: +10 bd internal review to ${v.dateOfBd(base + 25)} · +30 bd after agency report to ${v.dateOfBd(base + 55)}.`
-        : `California RIA rule: no self-extension. Only APS, law enforcement, or DFPI can request an extension to ${v.dateOfBd(base + 25)}.`
+    remainingParts.length === 0
+      ? ''
+      : rails.finra && rails.ca
+        ? `Earliest clock binds. Remaining options: ${remainingParts.join(' · ')}.`
+        : rails.finra
+          ? `Remaining extensions: ${remainingParts.join(' · ')}.`
+          : `California RIA rule: no self-extension. ${remainingParts[0]}.`
 
   return {
     applicable: true,
@@ -356,5 +396,3 @@ export function deadlinePlan(v: View, cols: MatrixColumn[]): DeadlinePlan {
     nextRows,
   }
 }
-
-

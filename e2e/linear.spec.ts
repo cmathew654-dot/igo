@@ -29,7 +29,8 @@ test('linear default: calm Overview, honest sidebar severities, no duplicate rai
 
   // Honest sidebar severities before clicking (#5)
   const drawer = page.viewportSize()!.width < 1024
-  if (drawer) await page.getByTestId('rail-queue').click()
+  const openDrawer = () => (page.viewportSize()!.width < 640 ? page.locator('.lin-crumb-menu').click() : page.getByTestId('rail-queue').click())
+  if (drawer) await openDrawer()
   await expect(page.getByTestId('case-row-C01')).toContainText('Hold')
   await expect(page.getByTestId('case-row-C02')).toContainText('Hold')
   await expect(page.getByTestId('case-row-C03')).toContainText('Hold')
@@ -86,14 +87,15 @@ test('M toggles to Cockpit and back without losing the audit log, the preview da
   await expect(page.getByTestId('chain-verdict')).toHaveAttribute('data-ok', 'true')
 })
 
-test('keyboard: J/K and arrows step cases, Ctrl+K palette runs a command, Escape closes it', async ({ page }) => {
+test('keyboard: J/K step cases, ArrowDown stays scoped to sidebar, Ctrl+K palette resets with confirm', async ({ page }) => {
   await page.locator('body').click({ position: { x: 2, y: 2 } })
   await page.keyboard.press('j')
   await expect(page.getByTestId('case-row-C02')).toHaveAttribute('aria-current', 'true')
+  // ArrowDown outside the sidebar does NOT silently switch cases (P1-1)
   await page.keyboard.press('ArrowDown')
-  await expect(page.getByTestId('case-row-C03')).toHaveAttribute('aria-current', 'true')
-  await page.keyboard.press('k')
   await expect(page.getByTestId('case-row-C02')).toHaveAttribute('aria-current', 'true')
+  await page.keyboard.press('k')
+  await expect(page.getByTestId('case-row-C01')).toHaveAttribute('aria-current', 'true')
   await page.keyboard.press('4')
   await expect(page.getByTestId('case-row-C04')).toHaveAttribute('aria-current', 'true')
 
@@ -110,11 +112,13 @@ test('keyboard: J/K and arrows step cases, Ctrl+K palette runs a command, Escape
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('palette')).toHaveCount(0)
 
-  // R resets preview day back to Day 0
+  // Reset via command palette asks for confirmation (P1-2/P1-3)
   await page.getByTestId('tab-overview').click()
   await scrubTo(page, 16)
-  await page.locator('body').click({ position: { x: 2, y: 2 } })
-  await page.keyboard.press('r')
+  page.once('dialog', (d) => d.accept())
+  await page.keyboard.press('Control+k')
+  await page.getByTestId('palette-input').fill('reset desk')
+  await page.keyboard.press('Enter')
   await page.getByTestId('demo-date-fold').locator('summary').click()
   await expect(page.getByTestId('sim-day')).toHaveText('Day 0')
 })
@@ -128,7 +132,8 @@ async function sidebar(page: Page, testid: string) {
   const el = page.getByTestId(testid)
   const drawer = page.viewportSize()!.width < 1024
   if (drawer) {
-    await page.getByTestId('rail-queue').click({ timeout: 5000 })
+    const opener = page.viewportSize()!.width < 640 ? page.locator('.lin-crumb-menu') : page.getByTestId('rail-queue')
+    await opener.click({ timeout: 5000 })
     await expect(page.getByTestId('linear-shell')).toHaveAttribute('data-drawer', 'true')
   }
   await el.click({ timeout: 5000 })
@@ -137,9 +142,10 @@ async function sidebar(page: Page, testid: string) {
   await expect(page.getByTestId('linear-shell')).not.toHaveAttribute('data-drawer', 'true')
 }
 
-test('C01 Overview: diff clarity, earliest-clock-binds deadline cap, cross-account structuring', async ({ page }, info) => {
+test('C01 Overview: diff clarity, single unchanged fold, earliest-clock-binds cap, cross-account structuring', async ({ page }, info) => {
   await expect(page.getByTestId('diff').locator('tbody tr')).toHaveCount(4)
   await expect(page.locator('#ov-diff-h')).toContainText('4 changes')
+  await expect(page.locator('.lin-unchanged')).toHaveCount(1)
   await expect(page.locator('.lin-unchanged > summary')).toHaveText('1 unchanged detail')
   // Dual · BD + CA: CA caps at Tue Jan 26 (25 bd) — NOT Mar 10 (#2)
   await expect(page.getByTestId('deadlines')).toContainText('Mon Dec 21')
@@ -147,44 +153,47 @@ test('C01 Overview: diff clarity, earliest-clock-binds deadline cap, cross-accou
   await expect(page.getByTestId('deadlines')).toContainText('Tue Jan 26')
   await expect(page.getByTestId('deadlines')).toContainText('CA 25 bd cap')
   await expect(page.getByTestId('approve-bar')).toHaveAttribute('data-status', 'blocked')
-  await expect(page.getByTestId('approve-status')).toHaveText('3 steps remaining')
+  await expect(page.getByTestId('approve-status')).toHaveText('4 steps remaining')
   await expect(act(page, 'Approve')).toBeDisabled()
   await shot(page, info, 'linear-c01-overview')
 
   await page.getByTestId('structuring-toggle').click()
   await expect(page.getByTestId('chip-aggregate')).toHaveText('3 prior transfers · 3 accounts: $139.7K')
   await expect(page.getByTestId('structuring-detail').locator('tbody tr')).toHaveCount(3)
+  await expect(page.locator('.lin-unchanged')).toHaveCount(1)
   await expect(page.getByTestId('structuring-detail')).toContainText('$324,700')
   await shot(page, info, 'linear-overview-splits')
 })
 
-test('deadlines: Place Hold adds CCO row so checklist count === remaining count; extensions follow regime', async ({ page }, info) => {
+test('deadlines: Place Hold adds statutory notices & CCO row; exact count parity; Dual CA cap', async ({ page }, info) => {
   await sidebar(page, 'role-REGISTERED_PRINCIPAL_24')
   await page.getByTestId('clock-finra2165_hold_expiry').click()
   await reason(page, 'Place hold').fill('New Wyoming LLC payee, contact details changed this week; nephew pushing.')
   await act(page, 'Place hold').click()
   await expect(ov(page)).toHaveAttribute('data-desk', 'HOLD_ACTIVE_INIT')
   await expect(page.getByTestId('check-cco-escalation')).toBeVisible()
-  // Exact parity: 2 of 6 done <-> 4 steps remaining (#4)
-  await expect(page.locator('#ov-req-h')).toContainText('2 of 6 done')
-  await expect(page.getByTestId('approve-status')).toHaveText('4 steps remaining')
+  // Exact parity: 2 of 11 done <-> 9 steps remaining (3 gates + signal + chain + initial report + 4 notices + CCO)
+  await expect(page.locator('#ov-req-h')).toContainText('2 of 11 done')
+  await expect(page.getByTestId('approve-status')).toHaveText('9 steps remaining')
 
-  await page.getByTestId('clock-ext-internal').click()
-  await page.getByTestId('use-suggestion-+10 bd').click()
-  await act(page, '+10 bd').click()
+  // Dual regime: CA 15 bd cap disables FINRA +10 bd until CA agency extension is logged
+  await expect(page.getByTestId('clock-ext-internal')).toHaveCount(0)
   await page.getByTestId('clock-ext-ca').click()
   await act(page, 'Log agency extension request').click()
   await expect(page.getByTestId('deadlines')).toContainText('Tue Jan 26, 2027')
 
+  await sidebar(page, 'regime-BROKER_DEALER_FINRA')
+  await page.getByTestId('clock-ext-internal').click()
+  await page.getByTestId('use-suggestion-+10 bd').click()
+  await act(page, '+10 bd').click()
   await scrubTo(page, 16)
-  await expect(page.getByTestId('clock-ext-agency')).toBeEnabled()
   await shot(page, info, 'linear-clock')
 
   await sidebar(page, 'regime-STANDALONE_RIA_CA')
   await expect(page.getByTestId('clock-ext-agency')).toHaveCount(0)
-  await expect(page.getByTestId('deadlines')).toContainText('no self-extension')
+  // CA agency extension was already applied above, so no unapplied extension note remains (P2-5)
+  await expect(page.getByTestId('deadlines')).toContainText('Extended hold ends (25 bd)')
   await sidebar(page, 'regime-DUAL_REG_BD_CA')
-  await expect(page.getByTestId('clock-ext-agency')).toBeVisible()
 })
 
 test('Rules tab: ONLY active case rules (never other clients), follows regime and acknowledge', async ({ page }, info) => {
@@ -269,11 +278,21 @@ test('C04 clears through the checklist with the right roles; Approve Wire turns 
   await reason(page, 'Approve').fill('Escrow callback verified with the title officer; closing documented in Nov.')
   await act(page, 'Approve').click()
   await expect(page.getByTestId('approve-bar')).toHaveAttribute('data-status', 'released')
-  await expect(page.getByTestId('approve-status')).toHaveText('Released · Fri Dec 18, 2026')
+  await expect(page.getByTestId('approve-status')).toHaveText('Approved · Fri Dec 18, 2026')
   await expect(ov(page)).toHaveAttribute('data-desk', 'CLEARED_APPROVED')
-  await expect(page.getByTestId('case-row-C04')).toContainText('Cleared')
+  await expect(page.getByTestId('case-row-C04')).toContainText('Approved')
   await page.getByTestId('approve-bar').scrollIntoViewIfNeeded()
   await shot(page, info, 'linear-c04-cleared')
+})
+
+test('C01 Reject flow records exception cleanly with 20-char reason (P1-8)', async ({ page }) => {
+  await sidebar(page, 'role-REGISTERED_PRINCIPAL_24')
+  await page.getByTestId('btn-reject-open').click()
+  await page.getByTestId('reason-Reject').fill('Client unverified; rejecting wire request pending in-person branch visit.')
+  await page.getByTestId('action-Reject').click()
+  await expect(page.getByTestId('approve-bar')).toHaveAttribute('data-status', 'rejected')
+  await expect(page.getByTestId('verdict')).toContainText('Rejected')
+  await expect(page.getByTestId('case-row-C01')).toContainText('Rejected')
 })
 
 test('Signals C01 scatter + C02 estate note & no empty chart (#8)', async ({ page }, info) => {

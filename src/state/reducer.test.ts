@@ -124,7 +124,7 @@ describe('reducer guards', () => {
     expect(s.released?.by).toBe('CCO_COMPLIANCE')
   })
 
-  it('logs DENIED attempts with a gapless seq and skips SCRUB_TO / SET_ROLE', () => {
+  it('logs DENIED attempts and role switches with a gapless seq and skips SCRUB_TO', () => {
     const at = '2026-12-17T18:00:00.000Z'
     const s = run(
       initialState('C01'),
@@ -136,12 +136,13 @@ describe('reducer guards', () => {
     expect(s.log.map((e) => [e.action, e.outcome])).toEqual([
       ['CASE_OPENED', 'APPLIED'],
       ['PLACE_HOLD', 'DENIED'],
+      ['SET_ROLE', 'APPLIED'],
       ['PLACE_HOLD', 'APPLIED'],
     ])
-    expect(s.log.map((e) => e.seq)).toEqual([0, 1, 2])
+    expect(s.log.map((e) => e.seq)).toEqual([0, 1, 2, 3])
     expect(s.log[1]).toMatchObject({ at_utc: at, sim_bd: 3, actor_role: 'OPS_ANALYST', actor_name: 'Dana Whitfield', rationale: R })
-    expect(s.log[2]).toMatchObject({ actor_name: 'Marcus Ilunga' })
-    expect(s.log[2].at_utc).toBe('1970-01-01T00:00:00.000Z')
+    expect(s.log[3]).toMatchObject({ actor_name: 'Marcus Ilunga' })
+    expect(s.log[3].at_utc).toBe('1970-01-01T00:00:00.000Z')
     expect(s.hold.placed_bd).toBe(3)
   })
 
@@ -184,7 +185,18 @@ describe('reducer guards', () => {
     )
     expect(s.last_denial?.reason).toBe('ALREADY_DONE')
     expect(releaseGate(f, s).allowed).toBe(false)
+    // Still blocked until statutory notices and agency reports are complete.
     s = run(s, as('CCO_COMPLIANCE'), { type: 'CCO_ESCALATE', rationale: R }, { type: 'APPROVE_RELEASE', rationale: R })
+    expect(s.released).toBeNull()
+    s = run(
+      s,
+      { type: 'NOTIFY_AUTHORIZED_PARTIES', rationale: R },
+      { type: 'NOTIFY_TRUSTED_CONTACT', rationale: R },
+      { type: 'LOG_AGENCY_REPORT', agency: 'APS', rationale: R },
+      { type: 'LOG_AGENCY_REPORT', agency: 'LAW_ENFORCEMENT', rationale: R },
+      { type: 'LOG_AGENCY_REPORT', agency: 'DFPI', rationale: R },
+      { type: 'APPROVE_RELEASE', rationale: R },
+    )
     expect(s.released?.by).toBe('CCO_COMPLIANCE')
     expect(s.hold.stage).toBe('RELEASED')
   })
@@ -263,8 +275,9 @@ describe('rationale and actor on every ledger entry', () => {
       { type: 'TOGGLE_STRUCTURING', on: true, at_utc: at },
       { type: 'PLACE_HOLD', rationale: DEFAULT_RATIONALE.PLACE_HOLD, at_utc: at }, // denied: already placed
     )
-    expect(s.log.length).toBe(10)
+    expect(s.log.length).toBe(8)
     expect(s.log.some((e) => e.outcome === 'DENIED')).toBe(true)
+    expect(s.log.some((e) => e.action === 'SET_REGIME' || e.action === 'TOGGLE_STRUCTURING')).toBe(false)
     for (const e of s.log) {
       expect(e.actor_role).toBeTruthy()
       expect(e.actor_name.trim()).not.toBe('')
@@ -273,7 +286,7 @@ describe('rationale and actor on every ledger entry', () => {
       expect(e.timestamp_pt).not.toMatch(/Z|UTC/)
     }
     expect(s.log[0].timestamp_pt).toBe('Wed Dec 16, 2026 · 2:10 PM PT')
-    expect(s.log[1]).toMatchObject({ action: 'SIGNAL_RECEIVED', actor_role: 'REGISTERED_PRINCIPAL_24', actor_name: 'Mock identity adapter' })
+    expect(s.log[1]).toMatchObject({ action: 'SIGNAL_RECEIVED', actor_role: 'REGISTERED_PRINCIPAL_24', actor_name: 'Identity check service' })
     expect(s.log[2]).toMatchObject({ action: 'PLACE_HOLD', actor_name: 'Marcus Ilunga', rationale: DEFAULT_RATIONALE.PLACE_HOLD })
     expect(s.log[5]).toMatchObject({ action: 'SUPPRESS_TC_NOTICE', rationale: TC_WHY })
   })

@@ -8,7 +8,7 @@ export const STAGES = ['Rules triggered', 'Notices (2 bd)', 'Initial hold (15 bd
 
 export type Score = 0 | 1 | 2 | 3
 // SUPPRESSED is a documented decision not to notify: handled, not blocking.
-export const SCORE: Record<CellState, Score> = { EXEMPT: 0, 'N/A_REGIME': 0, CLEARED: 1, SUPPRESSED: 1, DUE: 2, BLOCKED: 3 }
+export const SCORE: Record<CellState, Score> = { EXEMPT: 0, 'N/A_REGIME': 0, NOT_STARTED: 0, AVAILABLE: 0, CLEARED: 1, SUPPRESSED: 1, DUE: 2, BLOCKED: 3 }
 const CODE = ['N/A', 'Done', 'Due', 'Hold'] as const
 
 /** One (case, stage) square: the worst cell in the column, how many cells share that score, and the cell a click opens. */

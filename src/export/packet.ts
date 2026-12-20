@@ -6,7 +6,7 @@ import type { ChainVerdict, LedgerEntry, ObligationStatus, Role } from '../types
 
 export const TRUTH_LABELS = ['Synthetic Case Fixtures', 'Browser-Local Prototype', 'Mock Identity Signal', 'Zero External Writes'] as const
 
-const APPROVAL_ACTIONS = new Set(['APPROVE_RELEASE', 'CLEAR_GATE', 'SUPPRESS_TC_NOTICE', 'PLACE_HOLD', 'CCO_ESCALATE'])
+const APPROVAL_ACTIONS = new Set(['APPROVE_RELEASE', 'REJECT_REQUEST', 'CLEAR_GATE', 'SUPPRESS_TC_NOTICE', 'PLACE_HOLD', 'CCO_ESCALATE'])
 const isApproval = (action: string) => APPROVAL_ACTIONS.has(action) || action.startsWith('EXTEND_')
 
 export interface ExamPacket {
@@ -104,7 +104,7 @@ export function buildExamPacket(
 export const packetToJson = (packet: ExamPacket): string => JSON.stringify(packet, null, 2)
 
 const CSV_HEADER = [
-  'seq', 'at_pt', 'sim_bd', 'case_id', 'actor_role', 'actor_name', 'action', 'outcome', 'rationale', 'timestamp_pt', 'detail_json', 'prev_hash', 'entry_hash',
+  'seq', 'sim_bd', 'case_id', 'actor_role', 'actor_name', 'action', 'outcome', 'rationale', 'timestamp_pt', 'detail_json', 'prev_hash', 'entry_hash',
 ]
 
 const cell = (v: string | number) => {
@@ -116,7 +116,7 @@ const cell = (v: string | number) => {
 export function ledgerToCsv(entries: LedgerEntry[]): string {
   const rows = entries.map((e) =>
     [
-      e.seq, formatIsoPT(e.at_utc), e.sim_bd, e.case_id, e.actor_role, e.actor_name, e.action, e.outcome,
+      e.seq, e.sim_bd, e.case_id, e.actor_role, e.actor_name, e.action, e.outcome,
       e.rationale, e.timestamp_pt, JSON.stringify(e.detail), e.prev_hash, e.entry_hash,
     ].map(cell).join(','),
   )

@@ -33,7 +33,10 @@ export async function openLinear(page: Page) {
 /** Linear: pick a case from the sidebar (opening the drawer first below 1024 px) and wait for its signal. */
 export async function loadRow(page: Page, id: (typeof CASES)[number]) {
   const row = page.getByTestId(`case-row-${id}`)
-  if (!(await row.isVisible())) await page.getByTestId('rail-queue').click()
+  if (!(await row.isVisible())) {
+    const opener = (await page.getByTestId('rail-queue').isVisible()) ? page.getByTestId('rail-queue') : page.locator('.lin-crumb-menu')
+    await opener.click()
+  }
   await row.click()
   await expect(row).toHaveAttribute('aria-current', 'true')
   const check = page.getByTestId('check-signal')

@@ -106,9 +106,12 @@
 .desk-legend [data-state='DUE'] .desk-legend-sw {
   border-left: 3px solid var(--warn);
 }
+.desk-legend [data-state='AVAILABLE'] .desk-legend-sw {
+  border-left: 3px solid var(--sim);
+}
 .desk-legend [data-state='CLEARED'] .desk-legend-sw {
   border-left: 3px solid var(--ok);
-}.desk-legend :is([data-state='SUPPRESSED'], [data-state='EXEMPT'], [data-state='N/A_REGIME']) .desk-legend-sw {
+}.desk-legend :is([data-state='SUPPRESSED'], [data-state='EXEMPT'], [data-state='N/A_REGIME'], [data-state='NOT_STARTED']) .desk-legend-sw {
   border-style: dashed;
   border-color: var(--ink-muted);
   background: transparent;

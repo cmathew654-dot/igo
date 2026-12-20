@@ -48,7 +48,7 @@ export function Header({ regime, role, dispatch, brandOpen, onBrandHover, onRese
           testid={(r) => `role-${r}`}
         />
         <button type="button" className="btn btn-quiet" onClick={onReset} data-testid="btn-reset">
-          Reset <kbd>R</kbd>
+          Reset
         </button>
         <button type="button" className="btn" onClick={onExport} data-testid="btn-export">
           Export Packet <kbd>E</kbd>

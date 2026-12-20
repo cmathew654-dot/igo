@@ -161,7 +161,7 @@ export function computeObligations(f: CaseFixture, s: CaseState): Obligation[] {
     const reports = s.agency_reports
     const first = reports.length ? reports[0].sim_bd : null
     push(
-      { id: 'ca15630_2_report_initial', rule_id: 'CA_WIC_15630_2', label: 'Report suspected financial abuse by phone or confidential internet tool', anchor: 'HOLD_PLACED', unit: 'IMMEDIATE', due_bd: placed, citation: `${c}(b)(1)` },
+      { id: 'ca15630_2_report_initial', rule_id: 'CA_WIC_15630_2', label: 'Report suspected financial abuse by phone or confidential internet tool', anchor: 'REQUEST', unit: 'IMMEDIATE', due_bd: 0, citation: `${c}(b)(1)` },
       first !== null,
     )
     // A suppressed Trusted Contact notice escalates: the written report is due immediately.

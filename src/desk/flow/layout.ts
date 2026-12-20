@@ -53,8 +53,13 @@ export function layout(graph: FlowGraph, w: number, h: number, filter: FlowFilte
   const portrait = h - inset > w * 1.1 && ex > ey
   const raw = (n: FlowNode): Pt => (portrait ? [n.y, n.x] : [n.x, n.y])
 
-  // landscape: t clears the column headers, b keeps destination cards clearly above the bottom-right legend
-  const pad = portrait ? { l: 44, r: Math.max(214, w * 0.55), t: inset + 40, b: 84 } : { l: 112, r: 120, t: inset + 64, b: 164 }
+  // landscape: t clears the column headers, b keeps destination cards inside the stage; narrow landscape tightens side margins
+  const tight = !portrait && w < 860
+  const pad = portrait
+    ? { l: 44, r: Math.max(214, w * 0.55), t: inset + 36, b: 108 }
+    : tight
+      ? { l: 82, r: 82, t: inset + 58, b: 152 }
+      : { l: 112, r: 120, t: inset + 64, b: 156 }
   const ceiling = inset + (portrait ? 16 : 40) // arc apexes and link labels stay below this line
   const aw = Math.max(0, w - pad.l - pad.r)
   const ah = Math.max(0, h - pad.t - pad.b)
@@ -93,10 +98,11 @@ export function layout(graph: FlowGraph, w: number, h: number, filter: FlowFilte
     if (idx % 2 === 1) side = -side
     nx *= side
     ny *= side
-    // apex offset capped so long arcs stay inside the padding; each extra parallel pair sits further out
+    // apex offset capped so long arcs stay inside the padding and below the Trusted Contact card on narrow landscape
     const mx = (s[0] + t[0]) / 2
     const my = (s[1] + t[1]) / 2
-    let apex = Math.min(((portrait ? 0.3 : 0.5) * dist) / 2, portrait ? 56 : 140) * (1 + 0.6 * Math.floor(idx / 2))
+    const span = Math.abs(link.from === 'client' && link.to === 'dest' ? 1 : 0)
+    let apex = Math.min(((portrait ? 0.3 : 0.5) * dist) / 2, portrait ? 56 : span && tight ? 38 : span ? 96 : 140) * (1 + 0.6 * Math.floor(idx / 2))
     if (ny < 0) apex = Math.min(apex, Math.max(0, (my - ceiling) / -ny))
     const height = (2 * apex) / dist
     return {

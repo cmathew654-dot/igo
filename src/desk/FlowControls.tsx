@@ -5,8 +5,8 @@ import { Segmented } from '../ui/controls'
 import { ADAPTER_MODES } from '../ui/labels'
 
 export const MAX_SCRUB_BD = 58
-// statutory milestones in business days from the hold: notice, initial hold, +10, CA outer bound, +30
-const MILESTONES = [2, 15, 25, 30, 55]
+// statutory milestones in business days from the hold: notice, initial hold, +10 / CA agency ext, +30
+const MILESTONES = [2, 15, 25, 55]
 
 /** Floating card over the flow canvas: statutory clock, signal adapter, link filter. */
 export function FlowControls(props: {

@@ -237,6 +237,7 @@ export type ReviewerActionBody =
   | { type: 'LOG_CA_AGENCY_EXTENSION_REQUEST'; agency: Agency } // CA 15630.2(j)(2)(B): agency asks; delay runs to 25 bd from start. Not a firm self-extension.
   | { type: 'FILE_WRITTEN_REPORT' } // CA 15630.2(b)(1): written report to APS + law enforcement + DFPI within 2 working days of a phone report
   | { type: 'CCO_ESCALATE' }
+  | { type: 'REJECT_REQUEST' }
   | { type: 'APPROVE_RELEASE' }
 
 /** Every reviewer action carries a rationale; a blank one is denied RATIONALE_REQUIRED. */
@@ -302,6 +303,7 @@ export interface CaseState {
   structuring_on: boolean
   tampered: boolean
   released: { by: Role; sim_bd: number } | null
+  rejected: { by: Role; sim_bd: number } | null
   log: LedgerDraft[] // append-only; DENIED attempts are logged too
   last_denial: { action: Action['type']; reason: DenialReason; message: string } | null
 }

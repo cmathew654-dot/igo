@@ -3,7 +3,7 @@ import { CASES, loadCase, open, scrubTo, setRegime, setRole, shot, signalSettled
 
 // Case 01 truth is from the engine on the NYSE calendar. Request Wed Dec 16, 2026 2:10 PM PT is after the 1:00 PM PT
 // cutoff, so Day 0 = Thu Dec 17, 2026. Holidays crossed: Dec 25, Jan 1, Jan 18 (MLK), Feb 15 (Presidents' Day).
-const DEFAULT_STATE = { C01: 'MANUAL_HOLD_PENDING', C02: 'MANUAL_HOLD_PENDING', C03: 'MANUAL_HOLD_PENDING', C04: 'FAST_PATH_REVIEW' } as const
+const DEFAULT_STATE = { C01: 'Hold review', C02: 'Hold review', C03: 'Hold review', C04: 'Routine review' } as const
 
 let w: ReturnType<typeof watch>
 test.beforeEach(async ({ page }) => {
@@ -90,19 +90,13 @@ test('analytics: a treemap tile selects its case', async ({ page }) => {
   await expect(page.getByTestId('conveyor-block-C02')).toHaveAttribute('aria-pressed', 'true')
 })
 
-test('analytics: Offline mode shows TIMEOUT ticks and the offline readout', async ({ page }) => {
-  const adapter = page.getByTestId('ax-adapter')
-  await expect(adapter.locator('[data-status="TIMEOUT"]')).toHaveCount(0)
-  await expect(page.getByTestId('ax-adapter-readout')).toHaveText('ANOMALY · 412 ms · HIGH')
-  await page.getByTestId('adapter-OFFLINE').click()
-  await signalSettled(page)
-  await expect(page.getByTestId('ax-adapter-readout')).toHaveText('OFFLINE · 2500 ms · UNKNOWN')
-  await expect(adapter.locator('[data-status="TIMEOUT"]')).toHaveCount(6)
-  await expect(adapter.locator('.ax-tick').last()).toHaveAttribute('aria-label', 'Check 24 of 24: TIMEOUT')
-  await expect(adapter).toContainText('18/24 OK · 6 TIMEOUT')
+test('analytics: filler uptime widget is removed; only outflow and queue risk remain', async ({ page }) => {
+  await expect(page.getByTestId('ax-adapter')).toHaveCount(0)
+  await expect(page.getByTestId('ax-outflow')).toBeVisible()
+  await expect(page.getByTestId('ax-treemap')).toBeVisible()
 })
 
-test('Case 01: typed hold reason, extensions, scrub walk 0 → 16 → 26 → 56', async ({ page }, info) => {
+test('Case 01: typed hold reason, Dual CA cap, FINRA-only extensions, scrub walk 0 → 16 → 26 → 56', async ({ page }, info) => {
   await shot(page, info, 'c01-default')
   await setRole(page, 'REGISTERED_PRINCIPAL_24')
 
@@ -117,59 +111,68 @@ test('Case 01: typed hold reason, extensions, scrub walk 0 → 16 → 26 → 56'
   await reason(page, 'Place hold').fill('New Wyoming LLC payee, contact details changed this week; nephew pushing.')
   await expect(act(page, 'Place hold')).toBeEnabled()
   await act(page, 'Place hold').click()
-  await expect(deskState(page)).toHaveText('HOLD_ACTIVE_INIT')
+  await expect(deskState(page)).toHaveText('Hold active')
   await expect(cell(page, 'finra2165_hold_expiry')).toContainText('Mon Jan 11')
 
-  // +10 from the suggestion; the CA delay extension is an agency request (routine, pre-filled)
+  // Dual regime: CA 15 bd cap disables FINRA +10/+30 extensions until CA agency extension exists
+  await expect(cell(page, 'ext-internal')).toHaveAttribute('data-state', 'BLOCKED')
+  await expect(cell(page, 'ext-internal')).toContainText('CA cap binds (15 bd)')
+  await expect(cell(page, 'ext-agency')).toContainText('CA cap binds (25 bd)')
+
+  // Switch to FINRA-only to exercise +10 bd -> log agency report -> Extend +30 bd (never auto-fabricated)
+  await setRegime(page, 'BROKER_DEALER_FINRA')
   await cell(page, 'ext-internal').click()
   await page.getByTestId('use-suggestion-+10 bd').click()
   await act(page, '+10 bd').click()
+  await expect(deskState(page)).toHaveText('Extended (internal)')
+
+  // Log an agency report and CA agency extension BEFORE Day 15 expires
+  await setRegime(page, 'DUAL_REG_BD_CA')
+  await cell(page, 'ca15630_2_notify_agencies').click()
+  await act(page, 'Log APS report').click()
   await cell(page, 'ext-ca').click()
   await expect(reason(page, 'Log agency extension request')).not.toHaveValue('')
   await act(page, 'Log agency extension request').click()
-  await expect(deskState(page)).toHaveText('HOLD_EXT_INTERNAL')
+  await expect(cell(page, 'ca15630_2_delay_expiry')).toContainText('Tue Jan 26')
 
   await scrubTo(page, 16)
   await expect(page.getByTestId('flow-controls')).toContainText('Day 16 · Tue Jan 12, 2027')
-  await expect(deskState(page)).toHaveText('HOLD_EXT_INTERNAL')
+  await expect(deskState(page)).toHaveText('Extended (internal)')
   await expect(cell(page, 'finra2165_hold_expiry')).toContainText('Tue Jan 26')
-  await expect(cell(page, 'ca15630_2_delay_expiry')).toContainText('Tue Jan 26')
-  await expect(cell(page, 'ext-agency')).toHaveAttribute('data-state', 'DUE')
 
-  // +30: start from the suggestion, then edit it
+  await setRegime(page, 'BROKER_DEALER_FINRA')
+  await expect(cell(page, 'ext-agency')).toHaveAttribute('data-state', 'AVAILABLE')
   await cell(page, 'ext-agency').click()
-  await page.getByTestId('use-suggestion-Log APS/DFPI +30 bd').click()
-  await reason(page, 'Log APS/DFPI +30 bd').press('End')
-  await reason(page, 'Log APS/DFPI +30 bd').pressSequentially(' APS case ref SYN-0042.')
-  await act(page, 'Log APS/DFPI +30 bd').click()
-  await expect(deskState(page)).toHaveText('HOLD_EXT_AGENCY')
+  await page.getByTestId('use-suggestion-Extend +30 bd').click()
+  await reason(page, 'Extend +30 bd').press('End')
+  await reason(page, 'Extend +30 bd').pressSequentially(' APS case ref SYN-0042.')
+  await act(page, 'Extend +30 bd').click()
+  await expect(deskState(page)).toHaveText('Extended (agency)')
   await expect(cell(page, 'finra2165_hold_expiry')).toContainText('Wed Mar 10')
   await expect(page.getByTestId('telemetry')).toContainText('Mon Dec 21, 2026 · 1:00 PM PT')
   await shot(page, info, 'c01-day16')
 
   await scrubTo(page, 26)
-  await expect(deskState(page)).toHaveText('EXPIRED_LOCKED')
-  await expect(cell(page, 'ca15630_2_delay_expiry')).toHaveAttribute('data-state', 'BLOCKED')
-  await expect(cell(page, 'ca15630_2_delay_expiry')).toContainText('expired Tue Jan 26')
   await expect(cell(page, 'finra2165_hold_expiry')).toHaveAttribute('data-state', 'DUE')
   await shot(page, info, 'c01-day26')
 
   await scrubTo(page, 56)
+  await expect(deskState(page)).toHaveText('Hold expired')
   await expect(cell(page, 'finra2165_hold_expiry')).toHaveAttribute('data-state', 'BLOCKED')
   await expect(cell(page, 'finra2165_hold_expiry')).toContainText('expired Wed Mar 10')
 
-  // the ledger records where each reason came from
+  // the ledger records where each reason came from in plain English
   const tags = page.locator('[data-testid^="ledger-tag-"]')
-  await expect(tags.filter({ hasText: 'TYPED' })).toHaveCount(1)
-  await expect(tags.filter({ hasText: 'SUGGESTED' }).first()).toBeVisible()
-  await expect(tags.filter({ hasText: 'EDITED' }).first()).toBeVisible()
+  await expect(tags.filter({ hasText: 'Typed' })).toHaveCount(1)
+  await expect(tags.filter({ hasText: 'Suggested text' }).first()).toBeVisible()
+  await expect(tags.filter({ hasText: 'Edited suggestion' }).first()).toBeVisible()
   await shot(page, info, 'c01-day56')
 })
 
 test('C04 Offline: signal cell blocked, Approve disabled with its reason', async ({ page }, info) => {
   await page.keyboard.press('4')
   await signalSettled(page)
-  await page.keyboard.press('s') // CLEAN -> OFFLINE
+  await page.getByTestId('adapter-OFFLINE').click()
   await expect(page.getByTestId('adapter-OFFLINE').locator('input')).toBeChecked()
   await signalSettled(page)
   await expect(cell(page, 'signal')).toHaveAttribute('data-state', 'BLOCKED')
@@ -181,7 +184,7 @@ test('C04 Offline: signal cell blocked, Approve disabled with its reason', async
   await reason(page, 'Approve').fill('Escrow callback verified with the title officer.')
   await expect(act(page, 'Approve')).toBeDisabled()
   await expect(page.getByTestId('detail-bar').locator('.desk-deny')).toContainText(/SIGNAL|signal/)
-  await expect(deskState(page)).toHaveText('MANUAL_HOLD_PENDING')
+  await expect(deskState(page)).toHaveText('Hold review')
   await shot(page, info, 'c04-offline')
 })
 
@@ -196,13 +199,13 @@ test('C04 clears with a typed reason and stays cleared after switching away and 
   await expect(act(page, 'Approve')).toBeDisabled()
   await reason(page, 'Approve').fill('Escrow callback verified with the title officer; closing documented in Nov.')
   await act(page, 'Approve').click()
-  await expect(deskState(page)).toHaveText('CLEARED_APPROVED')
+  await expect(deskState(page)).toHaveText('Approved')
   await expect(page.getByTestId('conveyor-block-C04')).toHaveAttribute('data-side', 'cleared')
-  await expect(page.locator('[data-testid^="ledger-tag-"]').filter({ hasText: 'TYPED' })).toHaveCount(1)
+  await expect(page.locator('[data-testid^="ledger-tag-"]').filter({ hasText: 'Typed' })).toHaveCount(1)
   await page.keyboard.press('1')
   await signalSettled(page)
   await page.keyboard.press('4')
-  await expect(deskState(page)).toHaveText('CLEARED_APPROVED')
+  await expect(deskState(page)).toHaveText('Approved')
   await shot(page, info, 'c04-cleared')
 })
 
@@ -249,20 +252,20 @@ test('export packet: print, JSON and CSV carry the reason source; Escape closes'
   await expect(page.getByTestId('exam-packet')).toHaveCount(0)
 })
 
-test('R resets the case: ledger back to its 2 opening entries, clock at Day 0', async ({ page }) => {
+test('Reset button resets the case: ledger back to its 2 opening entries, clock at Day 0', async ({ page }) => {
   const rows = page.locator('[data-testid^="ledger-row-"]')
   await expect(rows).toHaveCount(2)
   await setRole(page, 'REGISTERED_PRINCIPAL_24')
+  await expect(rows).toHaveCount(3)
   await cell(page, 'finra2165_hold_expiry').click()
   await reason(page, 'Place hold').fill('New Wyoming LLC payee, contact details changed this week; nephew pushing.')
   await act(page, 'Place hold').click()
   await scrubTo(page, 16)
-  await expect(rows).toHaveCount(3)
-  await page.locator('body').click({ position: { x: 2, y: 2 } })
-  await page.keyboard.press('r')
+  await expect(rows).toHaveCount(4)
+  await page.getByTestId('btn-reset').click()
   await expect(page.getByTestId('sim-day')).toHaveText('Day 0')
   await signalSettled(page)
-  await expect(deskState(page)).toHaveText('MANUAL_HOLD_PENDING')
+  await expect(deskState(page)).toHaveText('Hold review')
   await expect(rows).toHaveCount(2)
   await expect(rows.nth(0)).toHaveAttribute('data-action', 'CASE_OPENED')
   await expect(rows.nth(1)).toHaveAttribute('data-action', 'SIGNAL_RECEIVED')

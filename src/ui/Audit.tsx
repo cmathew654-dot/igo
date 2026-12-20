@@ -21,7 +21,15 @@ const ACTION_LABEL: Record<string, string> = {
   LOG_CA_AGENCY_EXTENSION_REQUEST: 'CA agency extension logged',
   FILE_WRITTEN_REPORT: 'Written report filed',
   CCO_ESCALATE: 'Escalated to CCO',
-  APPROVE_RELEASE: 'Release approved',
+  REJECT_REQUEST: 'Request rejected / exception taken',
+  APPROVE_RELEASE: 'Approved',
+  SET_ROLE: 'Reviewer role changed',
+}
+
+const SOURCE_LABEL: Record<string, string> = {
+  SUGGESTED: 'Suggested text',
+  EDITED: 'Edited suggestion',
+  TYPED: 'Typed',
 }
 
 function cleanWho(name: string) {
@@ -83,7 +91,7 @@ export function LedgerRail({ ledger, tampered, onVerify, onRestore }: { ledger: 
             <span className="l-why">
               {typeof e.detail.rationale_source === 'string' && (
                 <span className="l-tag" data-source={e.detail.rationale_source} data-testid={`ledger-tag-${e.seq}`}>
-                  {e.detail.rationale_source}
+                  {SOURCE_LABEL[e.detail.rationale_source] ?? e.detail.rationale_source}
                 </span>
               )}
               {cleanWhy(e.rationale)}

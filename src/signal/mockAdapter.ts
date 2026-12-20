@@ -1,7 +1,7 @@
 import type { IdentitySignalAdapter, IdentitySignalFields, IdentitySignalResponse } from '../types'
 import { CASES } from '../fixtures/cases'
 
-const PROVIDER = 'SentiLink (mock adapter)'
+const PROVIDER = 'Identity check service'
 const OFFLINE_FIELDS: IdentitySignalFields = {
   risk_band: 'UNKNOWN',
   phone_tenure_days: null,
@@ -26,7 +26,7 @@ export const mockAdapter: IdentitySignalAdapter = {
       ...fields,
       explain_codes: [...fields.explain_codes],
       provider: PROVIDER,
-      status: mode === 'OFFLINE' ? 'TIMEOUT' : 'MOCK',
+      status: mode === 'OFFLINE' ? 'TIMEOUT' : 'OK',
       latency_ms: LATENCY_MS[mode],
       request_id: req.request_id,
     }

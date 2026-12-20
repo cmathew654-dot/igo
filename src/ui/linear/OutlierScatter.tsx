@@ -61,7 +61,7 @@ function chart(f: CaseFixture, s: CaseState, width: number, height: number, t: T
         stroke: '#6e7787',
         fill: 'transparent',
         ariaDescription: 'baseline',
-        title: (p: ScatterPoint) => `Sample 12-mo history\n${usd(p.usd)} · ${ago(p)}`,
+        title: (p: ScatterPoint) => `12-mo history\n${usd(p.usd)} · ${ago(p)}`,
         tip,
       }),
       Plot.dot(d.splits, {
@@ -89,7 +89,7 @@ function chart(f: CaseFixture, s: CaseState, width: number, height: number, t: T
       // labels after the dots, so their halo knocks out any dot underneath
       d.medianUsd === null
         ? null
-        : Plot.text([d.medianUsd], { y: (v: number) => v, frameAnchor: 'left', dx: 6, dy: -10, textAnchor: 'start', fill: t.ink2, ...halo, text: (v: number) => `12-mo median ${usdShort(v)}` }),
+        : Plot.text([d.medianUsd], { y: (v: number) => v, frameAnchor: 'right', dx: -6, dy: 14, textAnchor: 'end', fill: t.ink2, ...halo, text: (v: number) => `12-mo median ${usdShort(v)}` }),
       d.thresholdUsd === null
         ? null
         : Plot.text([d.thresholdUsd], { y: (v: number) => v, frameAnchor: 'left', dx: 6, dy: -10, textAnchor: 'start', fill: '#f0bf00', ...halo, text: (v: number) => `Callback threshold ${usdShort(v)}` }),

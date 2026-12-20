@@ -2,6 +2,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import type { Action, AdapterMode, CaseId, CaseState, ReviewerAction, StampedAction } from './types'
 import { initialState, reducer } from './state/reducer'
 import { CASES, CASE_ORDER } from './fixtures/cases'
+import { simIsoUtc } from './rules/calendar'
 import { mockAdapter } from './signal/mockAdapter'
 import { derive } from './ui/view'
 import { useLedger } from './ui/useLedger'
@@ -60,9 +61,16 @@ function deskReducer(d: Desk, a: StampedAction): Desk {
 export default function App() {
   const [desk, rawDispatch] = useReducer(deskReducer, null, () => ({
     active: 'C01' as CaseId,
-    cases: { C01: initialState('C01', { at_utc: new Date().toISOString() }) },
+    cases: { C01: initialState('C01', { at_utc: simIsoUtc(CASES.C01, 0) }) },
   }))
-  const dispatch = useCallback((a: Action) => rawDispatch({ ...a, at_utc: new Date().toISOString() }), [])
+  const deskRef = useRef(desk)
+  deskRef.current = desk
+  const dispatch = useCallback((a: Action) => {
+    const cur = deskRef.current
+    const targetId = a.type === 'LOAD_CASE' ? a.case_id : cur.active
+    const bd = a.type === 'LOAD_CASE' ? (cur.cases[a.case_id]?.scrub_bd ?? 0) : a.type === 'RESET' ? 0 : cur.cases[cur.active]!.scrub_bd
+    rawDispatch({ ...a, at_utc: simIsoUtc(CASES[targetId], bd) })
+  }, [])
   const state = desk.cases[desk.active]!
   const v = derive(state)
 
@@ -160,16 +168,13 @@ export default function App() {
       if (typingTarget(e.target) || packetOpen || paletteOpen) return
       const k = e.key.toLowerCase()
       const n = Number(e.key)
-      // arrows belong to the scrubber and radio groups when one has focus
-      const arrowsFree = !(e.target instanceof HTMLInputElement)
+      const inQueue = e.target instanceof Element && !!e.target.closest('[data-testid="linear-sidebar"], .desk-conveyor')
       if (n >= 1 && n <= CASE_ORDER.length) load(CASE_ORDER[n - 1])
-      else if (k === 'j' || (e.key === 'ArrowDown' && arrowsFree)) keys.current.step(1)
-      else if (k === 'k' || (e.key === 'ArrowUp' && arrowsFree)) keys.current.step(-1)
-      else if (k === 's') keys.current.cycleSignal()
+      else if (k === 'j' || (e.key === 'ArrowDown' && inQueue)) keys.current.step(1)
+      else if (k === 'k' || (e.key === 'ArrowUp' && inQueue)) keys.current.step(-1)
       else if (k === 'v') verifyRef.current()
       else if (k === 'e') setPacketOpen(true)
       else if (k === 'm') keys.current.toggleMode()
-      else if (k === 'r') dispatch({ type: 'RESET' })
       else return
       e.preventDefault()
     }
@@ -190,8 +195,8 @@ export default function App() {
     { id: 'mode', label: mode === 'linear' ? 'Switch to Cockpit' : 'Switch to Linear', hint: 'M', run: toggleMode },
     { id: 'export', label: 'Export exam packet', hint: 'E', run: () => setPacketOpen(true) },
     { id: 'verify', label: 'Verify audit ledger', hint: 'V', run: () => verifyRef.current() },
-    { id: 'signal', label: 'Cycle identity signal', hint: 'S', run: cycleSignal },
-    { id: 'reset', label: 'Reset desk', hint: 'R', run: () => dispatch({ type: 'RESET' }) },
+    { id: 'signal', label: 'Cycle identity provider', run: cycleSignal },
+    { id: 'reset', label: 'Reset desk', run: () => { if (window.confirm('Erase all case activity logs and reset the desk?')) dispatch({ type: 'RESET' }) } },
   ]
 
   const columns = buildMatrix(v, chainOk)

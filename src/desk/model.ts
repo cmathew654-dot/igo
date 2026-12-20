@@ -2,7 +2,7 @@ import type { AdapterMode, Agency, CaseFixture, CaseState, DenialReason, Obligat
 import type { View } from '../ui/view'
 import type { FlowGraph, FlowLink, FlowNode, FlowTone } from './flow/types'
 import { reducer } from '../state/reducer'
-import { deskState, isExpiredLocked, releaseGate, type DeskState } from '../state/selectors'
+import { deskState, isExpiredLocked, queueBucket, releaseGate, type DeskState, type QueueBucket } from '../state/selectors'
 import { STATUTES } from '../rules/statutes'
 import { structuringAggregate, trailingMultiple } from '../rules/engine'
 import { formatDateInt, usd } from '../format'
@@ -103,13 +103,15 @@ export function suggestRationale(type: ReviewerAction['type'], f: CaseFixture, s
     case 'LOG_AGENCY_REPORT':
       return `Reported ${what} for ${who} to ${agency}: ${top}.`
     case 'EXTEND_AGENCY_REPORTED':
-      return `${s.agency_reports.map((r) => AGENCY_LABEL[r.agency]).join(' and ') || 'APS and DFPI'} report on file for ${what}; extending the hold 30 business days while they investigate.`
+      return `${s.agency_reports.map((r) => AGENCY_LABEL[r.agency]).join(' and ') || 'Agency'} report on file for ${what}; extending the hold 30 business days while they investigate.`
     case 'LOG_CA_AGENCY_EXTENSION_REQUEST':
       return `${agency} asked us to keep the CA delay on ${what} in place while it investigates ${who}: ${top}.`
     case 'FILE_WRITTEN_REPORT':
       return `Written follow-up to the phone report on ${who} for ${what}: ${facts.join('; ')}.`
     case 'CCO_ESCALATE':
       return `Escalating ${what} for ${who} to the CCO at day ${s.scrub_bd} (hold ${s.hold.stage.toLowerCase().replace(/_/g, ' ')}): ${top}.`
+    case 'REJECT_REQUEST':
+      return `Rejecting ${what} for ${who} / taking exception pending client verification: ${top}.`
     case 'APPROVE_RELEASE': {
       const done = f.gates.filter((g) => s.gates_cleared[g.id]).length
       return `Releasing ${what}: ${done}/${f.gates.length} gates cleared (${[...new Set(f.gates.map((g) => GATE_KIND_LABEL[g.kind].toLowerCase()))].join(', ')}); ${facts[facts.length - 1]}.`
@@ -122,12 +124,12 @@ const actor = (f: CaseFixture, s: CaseState) => <T extends ReviewerAction['type'
   ({ ...body, rationale: suggestRationale(body.type, f, s, body as { gate_id?: string; agency?: Agency; rule_id?: RuleId }) }) as ReviewerAction
 
 /** Steps whose reason must be written by the reviewer: the field starts empty and needs MIN_REASON characters. */
-export const KEY_ACTIONS: ReadonlySet<ReviewerAction['type']> = new Set(['PLACE_HOLD', 'EXTEND_INTERNAL_REVIEW', 'EXTEND_AGENCY_REPORTED', 'CCO_ESCALATE', 'SUPPRESS_TC_NOTICE', 'APPROVE_RELEASE'])
+export const KEY_ACTIONS: ReadonlySet<ReviewerAction['type']> = new Set(['PLACE_HOLD', 'EXTEND_INTERNAL_REVIEW', 'EXTEND_AGENCY_REPORTED', 'CCO_ESCALATE', 'SUPPRESS_TC_NOTICE', 'REJECT_REQUEST', 'APPROVE_RELEASE'])
 export const MIN_REASON = 20
 
 // ---------- Matrix ----------
 
-export type CellState = 'BLOCKED' | 'EXEMPT' | 'DUE' | 'SUPPRESSED' | 'CLEARED' | 'N/A_REGIME'
+export type CellState = 'BLOCKED' | 'EXEMPT' | 'DUE' | 'NOT_STARTED' | 'AVAILABLE' | 'SUPPRESSED' | 'CLEARED' | 'N/A_REGIME'
 export type ColumnId = 'trigger' | 'notice' | 'hold' | 'ext' | 'reporting' | 'release'
 export interface CellAction {
   label: string
@@ -221,7 +223,7 @@ function fromObligation(v: View, column: ColumnId, id: string, o: Obligation, la
     case 'MET': state = 'CLEARED'; sub = 'met'; break
     case 'SUPPRESSED': state = 'SUPPRESSED'; sub = 'suppressed'; break
     case 'EXPIRED': state = 'BLOCKED'; sub = `expired ${o.due_date === null ? '' : shortDate(o.due_date)}`.trim(); break
-    case 'NOT_TRIGGERED': state = 'DUE'; sub = o.anchor === 'REPORT' ? 'after phone report' : 'starts at hold'; break
+    case 'NOT_TRIGGERED': state = 'NOT_STARTED'; sub = o.anchor === 'REPORT' ? 'after phone report' : 'starts at hold'; break
     default: state = 'DUE'; sub = o.due_date === null ? 'due' : shortDate(o.due_date)
   }
   return {
@@ -252,9 +254,19 @@ function extCell(v: View, id: string, rule: RuleId, label: string, taken: boolea
   if (v.cls !== 'SPECIFIED_ADULT_EXPLOITATION_HOLD') return exempt(v, 'ext', id, rule, label)
   const cell: MatrixCell = { id, column: 'ext', rule_id: rule, label, state: 'CLEARED', sub: 'taken', why: reasonOf(v, rule), citation: STATUTES[rule].citation, required, slice: { hold_stage: v.s.hold.stage, expires_bd: v.s.hold.expires_bd, ...slice }, actions: [action] }
   if (taken) return cell
+  // Dual regime: earliest clock binds. If CA cap already prevents FINRA extension from moving expires_bd, disable honestly.
+  if (v.s.regime === 'DUAL_REG_BD_CA' && v.s.hold.stage !== 'NONE') {
+    const caCapBd = v.s.ca_extension_requested_by ? 25 : 15
+    if (id === 'ext-internal' && caCapBd <= 15) {
+      return { ...cell, state: 'BLOCKED', sub: 'CA cap binds (15 bd)', actions: [] }
+    }
+    if (id === 'ext-agency' && caCapBd <= 25) {
+      return { ...cell, state: 'BLOCKED', sub: 'CA cap binds (25 bd)', actions: [] }
+    }
+  }
   const r = checkSteps(asPrincipal(v.s), action.steps)
-  if (r.ok) return { ...cell, state: 'DUE', sub: 'available' }
-  if (r.reason === 'NO_ACTIVE_HOLD') return { ...cell, state: 'DUE', sub: 'starts at hold' }
+  if (r.ok) return { ...cell, state: 'AVAILABLE', sub: 'available' }
+  if (r.reason === 'NO_ACTIVE_HOLD') return { ...cell, state: 'NOT_STARTED', sub: 'starts at hold' }
   return { ...cell, state: 'BLOCKED', sub: r.message, slice: { ...cell.slice, denial: r.reason } }
 }
 
@@ -342,18 +354,14 @@ export function buildMatrix(v: View, chainOk: boolean): MatrixColumn[] {
 
   // Ext
   const stage = s.hold.stage
-  const ext30Steps = [
-    ...(logged.has('APS') ? [] : [act({ type: 'LOG_AGENCY_REPORT', agency: 'APS' })]),
-    ...(logged.has('DFPI') ? [] : [act({ type: 'LOG_AGENCY_REPORT', agency: 'DFPI' })]),
-    act({ type: 'EXTEND_AGENCY_REPORTED' }),
-  ]
+  const ext30Steps = [act({ type: 'EXTEND_AGENCY_REPORTED' })]
   const ext = [
     extCell(v, 'ext-internal', 'FINRA_2165', '+10 bd internal review', stage === 'INTERNAL_EXTENSION' || stage === 'AGENCY_EXTENSION',
       { label: '+10 bd', steps: [act({ type: 'EXTEND_INTERNAL_REVIEW' })] },
       'Extend the FINRA 2165 hold by 10 business days after an internal review supports the concern.', { finra: finraBasis }),
     extCell(v, 'ext-agency', 'FINRA_2165', '+30 bd agency reported', stage === 'AGENCY_EXTENSION',
-      { label: 'Log APS/DFPI +30 bd', steps: ext30Steps },
-      'Report to a state agency, then extend the FINRA 2165 hold by 30 business days.', { agency_reports: s.agency_reports }),
+      { label: 'Extend +30 bd', steps: ext30Steps },
+      'Log an agency report first, then extend the FINRA 2165 hold by 30 business days.', { agency_reports: s.agency_reports }),
     extCell(v, 'ext-ca', 'CA_WIC_15630_2', 'CA delay extension · agency request', s.ca_extension_requested_by !== null,
       { label: 'Log agency extension request', steps: [act({ type: 'LOG_CA_AGENCY_EXTENSION_REQUEST', agency: 'APS' })] },
       'Only APS, law enforcement or the DFPI can extend the CA delay; log their request.', { ca_extension_requested_by: s.ca_extension_requested_by }),
@@ -426,7 +434,7 @@ export function buildMatrix(v: View, chainOk: boolean): MatrixColumn[] {
     actions,
   })
 
-  const quiet = (c: MatrixCell): MatrixCell => (c.state === 'DUE' || c.state === 'BLOCKED' ? c : { ...c, actions: [] })
+  const quiet = (c: MatrixCell): MatrixCell => (c.state === 'DUE' || c.state === 'BLOCKED' || c.state === 'AVAILABLE' || c.state === 'NOT_STARTED' ? c : { ...c, actions: [] })
   const cols: Array<[ColumnId, string, MatrixCell[]]> = [
     ['trigger', 'Rules triggered', trigger],
     ['notice', 'Notices (2 bd)', notice],
@@ -506,19 +514,19 @@ export function buildFlowGraph(f: CaseFixture, s: CaseState): FlowGraph {
   }
   nodes.push({
     id: 'dest', kind: 'destination', label: f.event.counterparty, sub: f.event.counterparty_detail, x: hasTc ? 3 : 2, y: hasTc ? 0.72 : 0.45, tone: moneyTone,
-    stats: [{ k: 'Entity', v: entityAge === null ? '—' : `${entityAge}d` }, { k: '× med', v: multiple ? fmtMultiple(multiple) : '—' }],
+    stats: [{ k: 'Entity', v: entityAge === null ? '—' : `${entityAge}d` }, { k: 'Size', v: multiple ? `${fmtMultiple(multiple)} typical` : '—' }],
   })
 
+  // Always show the active request from the client account; overlay simulated prior transfers alongside it (never replacing it).
   const agg = structuringAggregate(f, s)
   const median = f.event.trailing_12mo_median_disbursement_usd
+  links.push(link('money', 'client', 'dest', moneyTone, multiple ?? 1, multiple ? `${usd(f.event.amount_usd)} · ${fmtMultiple(multiple)}` : usd(f.event.amount_usd)))
   if (agg) {
     agg.transfers.forEach((tr, idx) =>
-      links.push(link(`money-${idx + 1}`, 'delta', 'dest', moneyTone, median ? tr.amount_usd / median : 1, `${tr.account} · ${tr.rail} · ${usd(tr.amount_usd)}`)),
+      links.push(link(`money-${idx + 1}`, 'client', 'dest', 'warn', median ? tr.amount_usd / median : 1, `${tr.account} · ${tr.rail} · ${usd(tr.amount_usd)}`)),
     )
-  } else {
-    links.push(link('money', 'delta', 'dest', moneyTone, multiple ?? 1, multiple ? `${usd(f.event.amount_usd)} · ${fmtMultiple(multiple)}` : usd(f.event.amount_usd)))
   }
-  return { nodes, links, columns: hasTc ? ['Client', 'Account changes', 'Notice (side)', 'Destination'] : ['Client', 'Account changes', 'Destination'] }
+  return { nodes, links, columns: hasTc ? ['Client', 'Account changes', 'Notified', 'Destination'] : ['Client', 'Account changes', 'Destination'] }
 }
 
 /** Break opportunities after underscores so state tokens wrap at a word, not mid-letter. */
@@ -528,6 +536,23 @@ export const fmtMultiple = (m: number) => `${Number(m.toFixed(1))}×`
 
 // ---------- Conveyor ----------
 
+export const DESK_LABEL: Record<DeskState, string> = {
+  INTAKE: 'Pending review',
+  FAST_PATH_REVIEW: 'Routine review',
+  MANUAL_HOLD_PENDING: 'Hold review',
+  HOLD_ACTIVE_INIT: 'Hold active',
+  HOLD_EXT_INTERNAL: 'Extended (internal)',
+  HOLD_EXT_AGENCY: 'Extended (agency)',
+  EXPIRED_LOCKED: 'Hold expired',
+  CLEARED_APPROVED: 'Approved',
+  ESCALATED_BLOCKED: 'Escalated to CCO',
+}
+
+export const structuringLabel = (st: NonNullable<CaseFixture['structuring']>) => {
+  const accts = new Set(st.transfers.map((t) => t.account)).size
+  return `Test cross-account structuring (${st.transfers.length} prior transfers across ${accts} accounts in ${st.window_bd} business days)`
+}
+
 export type BlockTone = 'danger' | 'warn' | 'ok'
 export interface ConveyorBlock {
   case_id: CaseFixture['id']
@@ -536,25 +561,20 @@ export interface ConveyorBlock {
   amount_usd: number
   multiple: number | null
   desk: DeskState
+  bucket: QueueBucket
   side: 'pending' | 'cleared'
   tone: BlockTone
   active: boolean
   gates_cleared: number
   gates_total: number
-  splits: ReturnType<typeof structuringAggregate> // the structuring view's split wires, when on
+  splits: ReturnType<typeof structuringAggregate>
 }
 
 export function buildConveyor(items: Array<{ f: CaseFixture; s: CaseState }>, activeId: string): ConveyorBlock[] {
   return items.map(({ f, s }) => {
     const desk = deskState(f, s)
-    const tone: BlockTone =
-      desk === 'CLEARED_APPROVED'
-        ? 'ok'
-        : desk === 'EXPIRED_LOCKED' || desk === 'ESCALATED_BLOCKED' || desk.startsWith('HOLD_') || s.signal?.risk_band === 'HIGH'
-          ? 'danger'
-          : desk === 'FAST_PATH_REVIEW'
-            ? 'ok'
-            : 'warn'
+    const bucket = queueBucket(f, s)
+    const tone: BlockTone = bucket === 'CLEAR' ? 'ok' : bucket === 'HOLD' || bucket === 'EXPIRED' ? 'danger' : 'warn'
     return {
       case_id: f.id,
       index: f.index,
@@ -562,6 +582,7 @@ export function buildConveyor(items: Array<{ f: CaseFixture; s: CaseState }>, ac
       amount_usd: f.event.amount_usd,
       multiple: trailingMultiple(f),
       desk,
+      bucket,
       side: desk === 'CLEARED_APPROVED' ? 'cleared' : 'pending',
       tone,
       active: f.id === activeId,
@@ -578,6 +599,7 @@ export interface Telemetry {
   blocking_gates: number
   rolling_5bd_aggregate_usd: number
   signal_status: string
+  signal_risk: string
   latency_ms: number | null
   request_usd: number
   splits: ReturnType<typeof structuringAggregate>
@@ -593,6 +615,7 @@ export function buildTelemetry(v: View, chain: { ok: boolean; broken_seq?: numbe
     blocking_gates: v.gate.blockers.length,
     rolling_5bd_aggregate_usd: agg?.aggregate_usd ?? 0,
     signal_status: v.s.signal?.status ?? 'PENDING',
+    signal_risk: v.s.signal?.risk_band ?? 'PENDING',
     latency_ms: v.s.signal?.latency_ms ?? null,
     request_usd: v.f.event.amount_usd,
     splits: agg,
@@ -641,7 +664,7 @@ export function outflowBars(f: CaseFixture, s: CaseState) {
   }
 }
 
-export type GateBucket = 'HOLD' | 'REVIEW' | 'CLEAR' | 'EXPIRED'
+export type GateBucket = QueueBucket
 export const gateBucket = (d: DeskState): GateBucket =>
   d === 'CLEARED_APPROVED' ? 'CLEAR' : d === 'EXPIRED_LOCKED' ? 'EXPIRED' : d === 'INTAKE' || d === 'FAST_PATH_REVIEW' ? 'REVIEW' : 'HOLD'
 

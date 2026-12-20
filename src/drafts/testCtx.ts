@@ -95,7 +95,7 @@ export function state(extra: Partial<CaseState> = {}): CaseState {
     regime: 'DUAL_REG_BD_CA',
     role: 'REGISTERED_PRINCIPAL_24',
     adapter_mode: 'ANOMALY',
-    signal: { ...fields, provider: 'SentiLink (mock adapter)', status: 'MOCK', latency_ms: 120, request_id: 'req-1' },
+    signal: { ...fields, provider: 'Identity check service', status: 'OK', latency_ms: 120, request_id: 'req-1' },
     scrub_bd: 3,
     // Day 0 = Thu Dec 17, 2026 (request at 2:10 PM PT, after cutoff); bd 10 = Mon Jan 4, 2027; bd 15 = Mon Jan 11, 2027.
     hold: { stage: 'INITIAL', placed_bd: 0, expires_bd: 10, finra_expires_bd: 15, ca_expires_bd: 10, basis: ['FINRA_2165', 'CA_WIC_15630_2'] },
@@ -110,6 +110,7 @@ export function state(extra: Partial<CaseState> = {}): CaseState {
     structuring_on: false,
     tampered: false,
     released: null,
+    rejected: null,
     log: [],
     last_denial: null,
     ...extra,

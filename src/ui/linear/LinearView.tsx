@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type Reac
 import { ChevronRight, Command, FileDown, Inbox, Menu } from 'lucide-react'
 import type { CaseId, CaseState } from '../../types'
 import type { ConveyorBlock, MatrixColumn, Telemetry } from '../../desk/model'
+import { structuringLabel } from '../../desk/model'
 import type { Dispatch, View } from '../view'
 import { Segmented } from '../controls'
 import { ADAPTER_MODES, REGIMES, ROLES } from '../labels'
@@ -48,23 +49,20 @@ function Scatter({ v, state, dispatch }: { v: View; state: CaseState; dispatch: 
       </section>
     )
   }
-  const accts = f.structuring ? new Set(f.structuring.transfers.map((t) => t.account)).size : 0
   return (
     <section className="lin-scatter" aria-labelledby="lin-scatter-h">
       <div className="lin-scatter-head">
         <h3 className="lin-scatter-title" id="lin-scatter-h">
           Disbursement history vs. today
         </h3>
-        <span className="lin-chip lin-scatter-tag" title="Generated from the case's 12-month median; not real history">
-          Sample 12-mo history
+        <span className="lin-chip lin-scatter-tag" title="Generated from the case's 12-month median">
+          12-mo history
         </span>
         {f.structuring && (
           <label className="lin-switch lin-scatter-switch" data-testid="structuring-toggle-scatter">
             <input type="checkbox" role="switch" checked={state.structuring_on} onChange={(e) => dispatch({ type: 'TOGGLE_STRUCTURING', on: e.target.checked })} />
             <span className="lin-switch-track" aria-hidden="true" />
-            <span>
-              Test cross-account structuring ({f.structuring.transfers.length} transfers, {accts} accounts)
-            </span>
+            <span>{structuringLabel(f.structuring)}</span>
           </label>
         )}
       </div>
@@ -85,15 +83,17 @@ function SignalFacts({ s, isEstate }: { s: CaseState; isEstate: boolean }) {
       </p>
     )
   }
+  const fmtAge = (days: number | null) =>
+    days === null ? '—' : days >= 365 ? `${Math.round(days / 365)} yr` : `${days} day${days === 1 ? '' : 's'}`
   const yn = (b: boolean | null, bad: string, good: string) => (b === null ? 'Not checked' : b ? bad : good)
   const rows: Array<[string, string, boolean]> = [
-    ['Phone tenure', sig.phone_tenure_days === null ? '—' : `${sig.phone_tenure_days} days`, (sig.phone_tenure_days ?? 999) < 30],
-    ['Email age', sig.email_age_days === null ? '—' : `${sig.email_age_days} days`, (sig.email_age_days ?? 999) < 30],
+    ['Phone tenure', fmtAge(sig.phone_tenure_days), (sig.phone_tenure_days ?? 999) < 30],
+    ['Email age', fmtAge(sig.email_age_days), (sig.email_age_days ?? 999) < 30],
     ['Carrier swap', yn(sig.carrier_swap_flag, 'Detected recently', 'None detected'), sig.carrier_swap_flag === true],
     ['SIM swap', yn(sig.sim_swap_indicator, 'Detected recently', 'None detected'), sig.sim_swap_indicator === true],
     ['VoIP line', yn(sig.voip_flag, 'Yes (virtual line)', 'No'), sig.voip_flag === true],
     ['Location mismatch', yn(sig.device_geo_mismatch, 'Mismatch flagged', 'Normal'), sig.device_geo_mismatch === true],
-    ['Payee entity match', sig.beneficiary_entity_match === null ? 'Not checked' : sig.beneficiary_entity_match ? 'Matches client' : 'No match on file', sig.beneficiary_entity_match === false],
+    ['Payee entity match', sig.beneficiary_entity_match === null ? 'Not checked' : sig.beneficiary_entity_match ? 'Matches expected payee' : 'No match on file', sig.beneficiary_entity_match === false],
   ]
   return (
     <section className="lin-sig-checks" aria-label="Identity fields checked">
@@ -328,7 +328,7 @@ export function LinearView(p: LinearProps) {
                 <h2 className="lin-h2">Identity check</h2>
                 <Segmented
                   name="adapter"
-                  legend="Simulated identity provider"
+                  legend="Identity provider"
                   className="lin-seg"
                   value={state.adapter_mode}
                   options={ADAPTER_MODES}
@@ -339,8 +339,8 @@ export function LinearView(p: LinearProps) {
                   <span className="lin-sig-status lin-num" data-testid="signal-status" data-scan={state.signal === null || undefined}>
                     {state.signal
                       ? state.signal.status === 'TIMEOUT' || state.signal.status === 'UNAVAILABLE'
-                        ? `Offline · timed out (${state.signal.latency_ms} ms)`
-                        : `${state.signal.risk_band === 'HIGH' ? 'High risk flagged' : state.signal.risk_band === 'LOW' ? 'Low risk' : `${state.signal.risk_band} risk`} · ${state.signal.latency_ms} ms · Online`
+                        ? 'Offline · timed out'
+                        : `${state.signal.risk_band === 'HIGH' ? 'High risk flagged' : state.signal.risk_band === 'LOW' ? 'Low risk' : `${state.signal.risk_band} risk`} · Online`
                       : `Checking identity (${state.adapter_mode.toLowerCase()})…`}
                   </span>
                   {state.signal === null && (

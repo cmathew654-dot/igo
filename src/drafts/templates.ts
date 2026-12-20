@@ -81,10 +81,13 @@ function holdNotice(ctx: DraftContext): Draft {
       // A client letter may be read by the exploiter: cite only the hold authorities, never reporting duties.
       const cited = ctx.rules.filter((r) => HOLD_AUTHORITIES.has(r.id))
       const end = holdEndDate(ctx)
-      return draft(kind, 'Notice of temporary hold on a disbursement', [
+      const placed = ctx.state.hold.stage !== 'NONE'
+      return draft(kind, placed ? 'Notice of temporary hold on a disbursement' : 'Draft notice: temporary hold (not yet placed)', [
         `Dear ${client.display_name} (or authorized party on the account),`,
         '',
-        `On ${received} we received a request to send ${usd(event.amount_usd)} to ${event.counterparty}. We have placed a temporary hold on this disbursement while we review it.`,
+        placed
+          ? `On ${received} we received a request to send ${usd(event.amount_usd)} to ${event.counterparty}. We have placed a temporary hold on this disbursement while we review it.`
+          : `On ${received} we received a request to send ${usd(event.amount_usd)} to ${event.counterparty}. We are placing a temporary hold on this disbursement while we review it.`,
         '',
         `We are taking this step under ${cited.map((r) => r.citation).join(' and ')}. ${cited.length > 1 ? 'These rules allow' : 'This rule allows'} a firm to pause a disbursement for a short time when it has reason to believe an account holder may be at risk of financial exploitation. The hold does not close or freeze the account, and your other holdings are not affected.`,
         '',
@@ -291,7 +294,7 @@ function writtenReport(ctx: DraftContext): Draft {
     '  Relationship to victim: [unknown unless confirmed]',
     '',
     'C. Description of suspected financial abuse',
-    `  Requested ${event.type} received ${formatIsoPT(event.requested_at_utc)}.`,
+    `  Requested ${EVENT_TEXT[event.type] ?? event.type} received ${formatIsoPT(event.requested_at_utc)}.`,
     ...list(ctx.fixture.red_flags),
     '',
     'D. Amounts',
@@ -299,7 +302,7 @@ function writtenReport(ctx: DraftContext): Draft {
     ...(event.trailing_12mo_median_disbursement_usd !== null
       ? [`  Trailing 12-month median disbursement: ${usd(event.trailing_12mo_median_disbursement_usd)}`]
       : []),
-    `  Status: ${ctx.state.hold.stage === 'NONE' ? 'not held' : `held (stage ${ctx.state.hold.stage})`}`,
+    `  Status: ${STAGE_TEXT[ctx.state.hold.stage] ?? ctx.state.hold.stage}`,
     '',
     'E. Reporting party',
     '  Name: [mandated reporter name]',

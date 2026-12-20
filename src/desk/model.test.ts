@@ -30,31 +30,39 @@ describe('buildMatrix', () => {
     expect(c['trig-CA_WIC_15630_1'].state).toBe('N/A_REGIME')
     expect(c['rep-soc342'].state).toBe('N/A_REGIME')
     for (const id of ['finra2165_notify_parties', 'finra2165_notify_tc', 'ca15630_2_notify_parties', 'ca15630_2_notify_agencies']) {
-      expect(c[id].state).toBe('DUE')
+      expect(c[id].state).toBe('NOT_STARTED')
       expect(c[id].sub).toContain('starts at hold')
     }
     expect(c.finra2165_hold_expiry.actions[0].label).toBe('Place hold')
     expect(c.approve.state).toBe('BLOCKED')
-    expect(c.approve.label).toBe('Release Wire')
+    expect(c.approve.label).toBe('Approve Wire')
   })
 
   it('C01 STANDALONE_RIA_CA: FINRA extension cells are N/A_REGIME', async () => {
     const c = cells(await withSignal('C01', 'ANOMALY', 'STANDALONE_RIA_CA'))
     expect(c['ext-internal'].state).toBe('N/A_REGIME')
     expect(c['ext-agency'].state).toBe('N/A_REGIME')
-    expect(c['ext-ca'].state).toBe('DUE')
+    expect(c['ext-ca'].state).toBe('NOT_STARTED')
   })
 
-  it('C01 after a hold: +30 is BLOCKED until +10 is taken', async () => {
-    const s = run(await withSignal('C01'), { type: 'SET_ROLE', role: 'REGISTERED_PRINCIPAL_24' }, { type: 'PLACE_HOLD', rationale: R })
+  it('C01 after a hold: Dual shows CA cap binds; FINRA-only gates +30 behind +10', async () => {
+    const sDual = run(await withSignal('C01'), { type: 'SET_ROLE', role: 'REGISTERED_PRINCIPAL_24' }, { type: 'PLACE_HOLD', rationale: R })
+    const cDual = cells(sDual)
+    expect(cDual.finra2165_hold_expiry.state).toBe('DUE')
+    expect(cDual['ext-internal']).toMatchObject({ state: 'BLOCKED', sub: 'CA cap binds (15 bd)', actions: [] })
+    expect(cDual['ext-agency']).toMatchObject({ state: 'BLOCKED', sub: 'CA cap binds (25 bd)', actions: [] })
+    expect(cDual['ext-ca'].state).toBe('AVAILABLE')
+    expect(cDual.approve.actions.map((a) => a.label)).toContain('Escalate to CCO')
+
+    const s = run(await withSignal('C01', 'ANOMALY', 'BROKER_DEALER_FINRA'), { type: 'SET_ROLE', role: 'REGISTERED_PRINCIPAL_24' }, { type: 'PLACE_HOLD', rationale: R })
     let c = cells(s)
-    expect(c.finra2165_hold_expiry.state).toBe('DUE')
-    expect(c['ext-internal'].state).toBe('DUE')
+    expect(c['ext-internal'].state).toBe('AVAILABLE')
     expect(c['ext-agency'].state).toBe('BLOCKED')
-    expect(c.approve.actions.map((a) => a.label)).toContain('Escalate to CCO')
     c = cells(run(s, { type: 'EXTEND_INTERNAL_REVIEW', rationale: R }))
     expect(c['ext-internal'].state).toBe('CLEARED')
-    expect(c['ext-agency'].state).toBe('DUE')
+    expect(c['ext-agency'].state).toBe('BLOCKED')
+    c = cells(run(s, { type: 'EXTEND_INTERNAL_REVIEW', rationale: R }, { type: 'LOG_AGENCY_REPORT', agency: 'APS', rationale: R }))
+    expect(c['ext-agency'].state).toBe('AVAILABLE')
   })
 
   it('C03 (age 54): FINRA 2165 is EXEMPT and the firm ATO hold cell is present', async () => {
@@ -163,7 +171,7 @@ describe('buildFlowGraph', () => {
     expect(g.nodes[0].label).toBe('Arthur Halstead, 78')
     expect(g.nodes[1].label).toBe('Email + mobile changed 72h / 48h')
     const money = g.links.find((l) => l.to === 'dest')!
-    expect(money.from).toBe('delta')
+    expect(money.from).toBe('client')
     expect(money.weight).toBe(18.5)
     expect(money.tone).toBe('danger')
     expect(money.anomaly).toBe(true)
@@ -171,16 +179,18 @@ describe('buildFlowGraph', () => {
     expect(g.links.find((l) => l.id === 'client-delta')!.tone).toBe('danger')
   })
 
-  it('C01 structuring: three cross-account transfers totalling $139,700', async () => {
+  it('C01 structuring: keeps requested $185K plus three prior cross-account transfers totalling $139,700', async () => {
     const s = run(await withSignal('C01'), { type: 'TOGGLE_STRUCTURING', on: true })
     const money = buildFlowGraph(CASES.C01, s).links.filter((l) => l.to === 'dest')
-    expect(money).toHaveLength(3)
-    expect(money.map((l) => l.label)).toEqual([
+    expect(money).toHaveLength(4)
+    expect(money[0].id).toBe('money')
+    const priors = money.slice(1)
+    expect(priors.map((l) => l.label)).toEqual([
       'Individual ••4821 · ACH · $48,500',
       'Traditional IRA ••1190 · Wire · $49,200',
       'Revocable Trust ••7704 · Wire · $42,000',
     ])
-    expect(money.reduce((t, l) => t + l.weight * 10_000, 0)).toBeCloseTo(139_700)
+    expect(priors.reduce((t, l) => t + l.weight * 10_000, 0)).toBeCloseTo(139_700)
     expect(buildTelemetry(derive(s), { ok: true }).rolling_5bd_aggregate_usd).toBe(139_700)
   })
 
@@ -188,7 +198,7 @@ describe('buildFlowGraph', () => {
     const g = buildFlowGraph(CASES.C02, await withSignal('C02'))
     expect(g.nodes.some((n) => n.kind === 'trusted_contact')).toBe(false)
     expect(g.nodes[0].sub).toBe('deceased 9d ago')
-    expect(g.links.find((l) => l.to === 'dest')!.from).toBe('delta')
+    expect(g.links.find((l) => l.to === 'dest')!.from).toBe('client')
   })
 })
 
@@ -209,7 +219,7 @@ describe('buildConveyor and buildTelemetry', () => {
     const s = run(await withSignal('C01'), { type: 'SET_ROLE', role: 'REGISTERED_PRINCIPAL_24' }, { type: 'PLACE_HOLD', rationale: R })
     const t = buildTelemetry(derive(s), { ok: false, broken_seq: 3 })
     expect(t.blocking_gates).toBeGreaterThan(0)
-    expect(t.signal_status).toBe('MOCK')
+    expect(t.signal_status).toBe('OK')
     expect(t.latency_ms).toBe(412)
     expect(t.next_deadline).toMatch(/^\w{3} \w{3} \d+, 2026 · 1:00 PM PT$/)
     expect(t).toMatchObject({ chain_valid: false, broken_seq: 3 })

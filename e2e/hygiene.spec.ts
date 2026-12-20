@@ -219,11 +219,14 @@ test.describe('linear hygiene', () => {
       console.log(`[contrast] ${info.project.name} linear-${tab} checked=${all.length} worst=${JSON.stringify(all[0])}`)
       mkdirSync(OUT, { recursive: true })
       await page.screenshot({ path: `${OUT}/e2e-${info.project.name}-linear-${tab}.png` })
-      if (tab === 'overview' && (await page.getByTestId('rail-queue').isVisible())) {
-        await page.getByTestId('rail-queue').click()
-        await expect(page.getByTestId('case-row-C01')).toBeVisible()
-        await page.waitForTimeout(400)
-        await page.screenshot({ path: `${OUT}/e2e-${info.project.name}-linear-drawer.png` })
+      if (tab === 'overview') {
+        const menu = (await page.getByTestId('rail-queue').isVisible()) ? page.getByTestId('rail-queue') : page.locator('.lin-crumb-menu')
+        if (await menu.isVisible()) {
+          await menu.click()
+          await expect(page.getByTestId('case-row-C01')).toBeVisible()
+          await page.waitForTimeout(400)
+          await page.screenshot({ path: `${OUT}/e2e-${info.project.name}-linear-drawer.png` })
+        }
       }
       expect(w.errors).toEqual([])
       expect(w.external).toEqual([])

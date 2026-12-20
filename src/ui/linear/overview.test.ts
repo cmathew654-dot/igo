@@ -88,7 +88,7 @@ describe('linear overview body', () => {
 
   it('approve bar uses plain step counts and full release date', async () => {
     const c01 = approveBar(cols(await withSignal('C01')), derive(await withSignal('C01')))
-    expect(c01).toMatchObject({ status: 'blocked', text: '3 steps remaining', label: 'Approve Wire' })
+    expect(c01).toMatchObject({ status: 'blocked', text: '4 steps remaining', label: 'Approve Wire' })
     expect(c01.action?.label).toBe('Approve')
     const clean = await withSignal('C04', 'CLEAN')
     expect(approveBar(cols(clean), derive(clean)).text).toBe('1 step remaining')
@@ -101,7 +101,7 @@ describe('linear overview body', () => {
     const ready = steps.reduce(reducer, clean)
     expect(approveBar(cols(ready), derive(ready))).toMatchObject({ status: 'ready', text: 'Ready to approve' })
     const done = reducer(ready, { type: 'APPROVE_RELEASE', rationale: R })
-    expect(approveBar(cols(done), derive(done))).toMatchObject({ status: 'released', text: 'Released · Fri Dec 18, 2026', action: null })
+    expect(approveBar(cols(done), derive(done))).toMatchObject({ status: 'released', text: 'Approved · Fri Dec 18, 2026', action: null })
   })
 
   it('deadline plan respects earliest-clock-binds (CA 25 bd cap under Dual, 55 bd only under FINRA-only)', async () => {
@@ -119,9 +119,13 @@ describe('linear overview body', () => {
     const after = deadlinePlan(derive(held), cols(held))
     expect(after.placed).toBe(true)
     expect(after.bindingDate).toBe('Mon Jan 11, 2027')
-    expect(after.nextRows.map((r) => r.cell.id)).toContain('ext-internal')
+    // Under Dual regime CA caps initial hold at 15 bd, so +10 bd FINRA extension is disabled.
+    expect(after.nextRows.map((r) => r.cell.id)).not.toContain('ext-internal')
     expect(after.nextRows.map((r) => r.cell.id)).toContain('ext-ca')
     expect(approveBar(cols(held), derive(held)).needsCco).toBe(true)
+
+    const finra = reducer(held, { type: 'SET_REGIME', regime: 'BROKER_DEALER_FINRA' })
+    expect(deadlinePlan(derive(finra), cols(finra)).nextRows.map((r) => r.cell.id)).toContain('ext-internal')
 
     const ria = reducer(held, { type: 'SET_REGIME', regime: 'STANDALONE_RIA_CA' })
     const riaPlan = deadlinePlan(derive(ria), cols(ria))

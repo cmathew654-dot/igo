@@ -1,7 +1,7 @@
 import type { CaseId } from '../types'
 import { usd } from '../format'
 import { Fragment, type CSSProperties } from 'react'
-import { aggregateLabel, fmtMultiple, gateBucket, tokenParts, type ConveyorBlock, type Telemetry } from './model'
+import { aggregateLabel, DESK_LABEL, fmtMultiple, type ConveyorBlock, type Telemetry } from './model'
 import './desk.css'
 import './conveyor.css'
 
@@ -26,18 +26,18 @@ function Block({ b, onSelect }: { b: ConveyorBlock; onSelect: (id: CaseId) => vo
       data-side={b.side}
       data-tone={b.tone}
       aria-pressed={b.active}
-      aria-label={`Case ${b.index}: ${b.title}, ${usd(b.amount_usd)}, ${b.desk}, ${b.gates_cleared} of ${b.gates_total} gates cleared`}
+      aria-label={`Case ${b.index}: ${b.title}, ${usd(b.amount_usd)}, ${DESK_LABEL[b.desk]}, ${b.gates_cleared} of ${b.gates_total} gates cleared`}
       style={{ width: px, minHeight: Math.round(px * 0.6), '--fill': fill } as CSSProperties}
       onClick={() => onSelect(b.case_id)} // a native button: Enter and Space both click
     >
       <span className="desk-block-fill" aria-hidden="true" />
       <span className="desk-block-top">
         <span className="desk-block-idx">{String(b.index).padStart(2, '0')}</span>
-        <span className="desk-block-tone">{gateBucket(b.desk)}</span>
+        <span className="desk-block-tone">{b.bucket}</span>
       </span>
       <span className="desk-block-usd">{usd(b.amount_usd)}</span>
       {b.multiple !== null && <span className="desk-block-mult">{fmtMultiple(b.multiple)} median</span>}
-      <span className="desk-block-desk">{tokenParts(b.desk).map((p, i) => <Fragment key={i}>{i > 0 && <wbr />}{p}</Fragment>)}</span>
+      <span className="desk-block-desk">{DESK_LABEL[b.desk]}</span>
       <span className="desk-block-title">{b.title}</span>
       <span className="desk-block-gates">
         gates {b.gates_cleared}/{b.gates_total}
@@ -89,11 +89,6 @@ export function Conveyor(props: { blocks: ConveyorBlock[]; telemetry: Telemetry;
           <span className="desk-lane-label">Cleared · {cleared.length}</span>
           <div className="desk-lane-row">
             {cleared.map((b) => <Block key={b.case_id} b={b} onSelect={props.onSelect} />)}
-            {!cleared.length && (
-              <span className="desk-ghost">
-                <span>Next release lands here</span>
-              </span>
-            )}
           </div>
         </div>
       </div>
@@ -115,11 +110,16 @@ export function Conveyor(props: { blocks: ConveyorBlock[]; telemetry: Telemetry;
           </dd>
         </div>
         <div>
-          <dt>Identity signal</dt>
-          <dd data-tone={t.signal_status === 'TIMEOUT' || t.signal_status === 'UNAVAILABLE' ? 'danger' : t.signal_status === 'PENDING' ? 'warn' : 'ok'}>
+          <dt>Identity check</dt>
+          <dd data-tone={t.signal_status === 'TIMEOUT' || t.signal_status === 'UNAVAILABLE' || t.signal_risk === 'HIGH' ? 'danger' : t.signal_status === 'PENDING' || t.signal_risk === 'MEDIUM' ? 'warn' : 'ok'}>
             <span className="desk-tm-dot" aria-hidden="true" />
-            <span className="desk-tm-num">{t.signal_status}</span>
-            {t.latency_ms !== null && <span className="desk-tm-unit">{t.latency_ms} ms</span>}
+            <span className="desk-tm-num">
+              {t.signal_status === 'TIMEOUT' || t.signal_status === 'UNAVAILABLE'
+                ? 'Offline'
+                : t.signal_status === 'PENDING'
+                  ? 'Checking…'
+                  : `${t.signal_risk === 'HIGH' ? 'High risk' : t.signal_risk === 'LOW' ? 'Low risk' : `${t.signal_risk} risk`}`}
+            </span>
           </dd>
         </div>
         <div className="desk-tm-wide">
