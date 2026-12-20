@@ -75,6 +75,9 @@ test('keyboard: J/K and arrows step cases, Ctrl+K palette runs a command, Escape
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('palette')).toHaveCount(0)
   await expect(page.getByTestId('tab-rules')).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByTestId('rule-heatmap')).toBeVisible()
+  await expect(page.locator('.desk-matrix')).toBeHidden()
+  await page.locator('[data-testid="rules-matrix-fold"] > summary').click()
   await expect(page.locator('.desk-matrix')).toBeVisible()
 
   await page.keyboard.press('Control+k')

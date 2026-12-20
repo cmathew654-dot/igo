@@ -1,5 +1,5 @@
 import { lazy, Suspense, useRef, useState, type ReactNode } from 'react'
-import { ChevronRight, Command, FileDown, Gauge, Inbox, Menu } from 'lucide-react'
+import { ChevronRight, Command, FileDown, Inbox, Menu } from 'lucide-react'
 import type { CaseId, CaseState } from '../../types'
 import { TRUTH_LABELS } from '../../export/packet'
 import type { ConveyorBlock, MatrixColumn, Telemetry } from '../../desk/model'
@@ -91,8 +91,6 @@ export interface LinearProps {
   onBrandHover: (on: boolean) => void
   settle: boolean
   hidden: boolean
-  modeToggle: ReactNode
-  onCockpit: () => void
   onExport: () => void
   onPalette: () => void
   flow: ReactNode
@@ -122,9 +120,6 @@ export function LinearView(p: LinearProps) {
         </button>
         <button type="button" className="lin-rail-btn" aria-label="Export packet (E)" title="Export packet · E" onClick={p.onExport}>
           <FileDown size={18} strokeWidth={1.75} aria-hidden="true" />
-        </button>
-        <button type="button" className="lin-rail-btn" aria-label="Switch to Cockpit (M)" title="Switch to Cockpit · M" data-testid="rail-cockpit" onClick={p.onCockpit}>
-          <Gauge size={18} strokeWidth={1.75} aria-hidden="true" />
         </button>
         <button type="button" className="lin-rail-btn" aria-label="Command palette (Ctrl or ⌘ K)" title="Command palette · ⌘K" onClick={p.onPalette}>
           <Command size={18} strokeWidth={1.75} aria-hidden="true" />
@@ -212,7 +207,6 @@ export function LinearView(p: LinearProps) {
               <Command size={14} strokeWidth={1.75} aria-hidden="true" />
               <span className="lin-pill-text">K</span>
             </button>
-            {p.modeToggle}
             <button type="button" className="lin-pill" onClick={p.onExport} data-testid="btn-export">
               <FileDown size={14} strokeWidth={1.75} aria-hidden="true" />
               <span className="lin-pill-text">Export</span>
@@ -297,7 +291,10 @@ export function LinearView(p: LinearProps) {
                 <RuleHeatmap rows={heatGrid(p.states, state.case_id, p.columns)} selected={p.cellSel} onPick={p.onPickCell} />
               </Suspense>
               {p.detail}
-              {p.matrix}
+              <details className="lin-raw lin-matrix-fold" data-testid="rules-matrix-fold">
+                <summary>Show full rule matrix</summary>
+                {p.matrix}
+              </details>
             </div>
           )}
           {p.tab === 'drafts' && (

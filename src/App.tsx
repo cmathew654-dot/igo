@@ -215,7 +215,6 @@ export default function App() {
     onBrandHover: setBrandHover,
     settle,
     hidden: packetOpen,
-    modeToggle: <ModeToggle mode={mode} onMode={setMode} />,
     onExport: () => setPacketOpen(true),
     flow: (
       <>
@@ -269,6 +268,7 @@ export default function App() {
       {mode === 'cockpit' ? (
         <CockpitView
           {...shared}
+          modeToggle={<ModeToggle mode={mode} onMode={setMode} />}
           ledger={ledger}
           chainOk={chainOk}
           onPrint={() => {
@@ -283,7 +283,6 @@ export default function App() {
           states={states}
           tab={tab}
           onTab={setTab}
-          onCockpit={() => setMode('cockpit')}
           onPalette={() => setPaletteOpen(true)}
           cellSel={cellId ? { case_id: state.case_id, id: cellId } : null}
           onPickCell={(case_id, id) => {

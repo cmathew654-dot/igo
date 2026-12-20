@@ -1212,6 +1212,9 @@
 .lin-raw > .lin-json {
   margin-top: 8px;
 }
+.lin-matrix-fold[open] > summary {
+  margin-bottom: 12px;
+}
 
 /* Flow tab: the scatter above the graph (the graph needs the full width to stay uncropped), shorter so the graph starts above the fold */
 .lin-flow-wrap > .lin-scatter {
