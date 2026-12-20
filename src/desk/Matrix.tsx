@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef } from 'react'
-import { tokenParts, type CellState, type MatrixColumn } from './model'
+import { CELL_SHORT, tokenParts, type CellState, type MatrixColumn } from './model'
 import './desk.css'
 
 const LEGEND: CellState[] = ['BLOCKED', 'DUE', 'CLEARED', 'SUPPRESSED', 'EXEMPT', 'N/A_REGIME']
@@ -65,7 +65,7 @@ export function Matrix(props: { caseId: string; columns: MatrixColumn[]; selecte
                       {flash && <span key={mem.until.get(c.id)} className="desk-cell-flash" aria-hidden="true" />}
                       <span className="desk-cell-state">{c.state}</span>
                       <span className="desk-cell-label">
-                        {tokenParts(c.label).map((p, i) => <Fragment key={i}>{i > 0 && <wbr />}{p}</Fragment>)}
+                        {tokenParts(CELL_SHORT[c.id] ?? c.label).map((p, i) => <Fragment key={i}>{i > 0 && <wbr />}{p}</Fragment>)}
                       </span>
                       <span className="desk-cell-sub">{c.sub}</span>
                     </button>

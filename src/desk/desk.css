@@ -40,9 +40,9 @@
   justify-content: space-between;
   align-items: flex-end;
   gap: 4px;
-  min-height: 40px;
-  padding: 4px 2px 6px;
-  border-bottom: 2px solid var(--ink);
+  min-height: 36px;
+  padding: 2px 2px 5px;
+  border-bottom: 1px solid var(--rule-strong);
 }
 .desk-col-title {
   font-family: var(--font-display);
@@ -101,17 +101,14 @@
   background: var(--card);
 }
 .desk-legend [data-state='BLOCKED'] .desk-legend-sw {
-  border-color: var(--hold-slab);
-  background: color-mix(in srgb, var(--hold-slab) 18%, var(--card));
+  border-left: 3px solid var(--danger);
 }
 .desk-legend [data-state='DUE'] .desk-legend-sw {
-  border-color: var(--warn-slab);
-  background: color-mix(in srgb, var(--warn-slab) 18%, var(--card));
+  border-left: 3px solid var(--warn);
 }
 .desk-legend [data-state='CLEARED'] .desk-legend-sw {
-  border-color: var(--ok-slab);
-}
-.desk-legend :is([data-state='SUPPRESSED'], [data-state='EXEMPT'], [data-state='N/A_REGIME']) .desk-legend-sw {
+  border-left: 3px solid var(--ok);
+}.desk-legend :is([data-state='SUPPRESSED'], [data-state='EXEMPT'], [data-state='N/A_REGIME']) .desk-legend-sw {
   border-style: dashed;
   border-color: var(--ink-muted);
   background: transparent;
@@ -138,16 +135,17 @@
 }
 
 .desk-cell {
-  --tone: var(--rule);
+  --tone: var(--rule-strong);
   --tone-text: var(--ink-muted);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
+  gap: 1px;
   min-width: 0;
-  padding: 5px 6px 6px;
+  padding: 4px 6px 5px 7px;
   background: var(--card);
-  border: 1px solid var(--tone);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--tone);
   border-radius: 3px;
   color: var(--ink);
   text-align: left;
@@ -157,23 +155,22 @@
     border-color var(--t-fast) var(--ease);
 }
 .desk-cell[data-state='BLOCKED'] {
-  --tone: var(--hold-slab);
-  --tone-text: var(--hold-slab);
-  background: color-mix(in srgb, var(--hold-slab) 9%, var(--card));
+  --tone: var(--danger);
+  --tone-text: var(--danger);
 }
 .desk-cell[data-state='DUE'] {
-  --tone: var(--warn-slab);
-  --tone-text: var(--warn-text);
-  background: color-mix(in srgb, var(--warn-slab) 9%, var(--card));
+  --tone: var(--warn);
+  --tone-text: var(--warn);
 }
 .desk-cell[data-state='CLEARED'] {
-  --tone: var(--ok-slab);
-  --tone-text: var(--ok-text);
+  --tone: var(--ok);
+  --tone-text: var(--ok);
 }
 .desk-cell[data-state='SUPPRESSED'] {
   --tone: var(--ink-muted);
   --tone-text: var(--ink);
   border-style: dashed;
+  border-left-style: solid;
 }
 .desk-cell[data-state='EXEMPT'],
 .desk-cell[data-state='N/A_REGIME'] {
@@ -185,10 +182,12 @@
   color: var(--ink-muted);
 }
 .desk-cell:hover {
-  border-color: var(--ink);
+  background: #181d28;
+  border-color: var(--rule-strong);
+  border-left-color: var(--tone);
 }
 .desk-cell[aria-pressed='true'] {
-  outline: 2px solid var(--ink);
+  outline: 1px solid var(--ink);
   outline-offset: 1px;
 }
 .desk-cell-state {
@@ -199,15 +198,12 @@
   letter-spacing: 0.02em;
   color: var(--tone-text);
 }
+/* CELL_SHORT keeps this to two lines with no clamp; the detail bar carries the full text */
 .desk-cell-label {
   font-size: 11.5px;
   font-weight: 600;
   line-height: 1.25;
   overflow-wrap: break-word;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 .desk-cell-sub {
   font-size: 10.5px;
@@ -228,12 +224,13 @@
 
 /* ---------- Detail bar ---------- */
 .desk-detail {
-  --tone: var(--rule);
+  --tone: var(--rule-strong);
   --tone-text: var(--ink-muted);
   margin-top: 8px;
   padding: 10px 12px 12px;
   background: var(--card);
-  border: 1px solid var(--tone);
+  border: 1px solid var(--rule-strong);
+  border-left: 3px solid var(--tone);
   border-radius: 4px;
   min-width: 0;
 }
@@ -317,7 +314,7 @@
   /* scroll edge: a fade at the bottom while more JSON sits below; the local cover hides it at the end */
   background:
     linear-gradient(to top, var(--ground) 40%, transparent) bottom / 100% 24px no-repeat local,
-    linear-gradient(to top, rgb(28 26 23 / 0.16), transparent) bottom / 100% 14px no-repeat scroll,
+    linear-gradient(to top, rgb(0 0 0 / 0.5), transparent) bottom / 100% 14px no-repeat scroll,
     var(--ground);
   border: 1px solid var(--rule);
   border-radius: 3px;

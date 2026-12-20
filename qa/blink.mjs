@@ -48,7 +48,7 @@ try {
     await page.waitForFunction(() => window.__frames && window.__frames.length && window.__frames.at(-1).t >= 1500, null, { timeout: 20000 })
     const frames = await page.evaluate(() => window.__frames)
     const bad = frames.filter((f) => f.visible && !(f.font600 && f.font400))
-    const white = frames.filter((f) => f.bg !== 'rgb(229, 225, 216)')
+    const white = frames.filter((f) => f.bg !== 'rgb(8, 10, 14)')
     const firstVisible = frames.find((f) => f.visible)
     const rest = frames.filter((f) => f.tf !== null)
     const moved = rest.filter((f, i) => i > 0 && f.tf !== rest[i - 1].tf).length

@@ -1,10 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { FlowFilter, FlowGraph, FlowLink, FlowNode, FlowTone } from './types'
 
-// Arc/node colours for the dark slate panel: lifted versions of the app's hold / warn / ok slabs.
-export const TONE_HEX: Record<FlowTone, string> = { danger: '#e27a62', warn: '#d8a24c', ok: '#8db57a' }
-export const RING_HEX = '#ede8de'
-export const SLATE_HEX = '#23272b'
+// Arc/node colours: the shell's --danger / --warn / --ok, ring = --ink, slate = --surface (src/index.css).
+export const TONE_HEX: Record<FlowTone, string> = { danger: '#eb5746', warn: '#e5a93b', ok: '#3fbf7f' }
+export const RING_HEX = '#eef1f5'
+export const SLATE_HEX = '#0e1117'
 
 export const hexRgb = (hex: string): [number, number, number] => [
   parseInt(hex.slice(1, 3), 16),

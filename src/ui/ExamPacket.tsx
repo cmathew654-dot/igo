@@ -12,7 +12,74 @@ const STEPS = ['Cover', 'Rule matrix', 'Statutory timeline', 'Approvals', 'SHA-2
 const STEP_MS = 140
 let assembledOnce = false
 
-export function ExamPacket({ v, ledger, onClose }: { v: View; ledger: Ledger; onClose: () => void }) {
+/** The dock's Exam Export tab: packet summary plus the drawer's downloads, run from the same src/export functions. */
+export function ExportPanel({ v, ledger, chainOk, onPrint }: { v: View; ledger: Ledger; chainOk: boolean; onPrint: () => void }) {
+  const head = ledger.entries[ledger.entries.length - 1]?.entry_hash ?? null
+  const typed = ledger.entries.filter((e) => e.detail.rationale_source === 'TYPED').length
+  const reasoned = ledger.entries.filter((e) => typeof e.detail.rationale_source === 'string').length
+  // one line per STEPS entry, in the same order
+  const contents = [
+    `${v.f.client.display_name} · ${v.f.title}`,
+    `${v.determinations.filter((d) => d.applies).length} of ${v.determinations.length} rules apply`,
+    `${v.obligations.length} statutory obligations tracked`,
+    `${reasoned} reviewer action${reasoned === 1 ? '' : 's'} with a recorded reason`,
+    head ? `chain head ${head.slice(0, 8)}` : 'empty ledger',
+  ]
+  const downloadJson = () =>
+    verifyChain(ledger.entries).then((verdict) =>
+      downloadText(`igo-exam-packet-${v.f.id}.json`, 'application/json', packetToJson(buildExamPacket({ ...v.draftCtx, ledger: ledger.entries, verdict, generated_at_utc: new Date().toISOString() }))),
+    )
+  return (
+    <section className="sec export-panel" aria-labelledby="export-h" data-testid="export-panel">
+      <header className="sec-head">
+        <h2 id="export-h">Exam export</h2>
+        <div className="sec-meta">Built in this browser · nothing is uploaded</div>
+      </header>
+      <p className="export-summary">
+        One packet for case {v.f.id}, assembled from the live desk state when you export.
+      </p>
+      <dl className="export-facts">
+        <div>
+          <dt>Ledger</dt>
+          <dd>{ledger.entries.length} entries</dd>
+        </div>
+        <div>
+          <dt>Head</dt>
+          <dd className="mono">{head ? head.slice(0, 8) : '—'}</dd>
+        </div>
+        <div>
+          <dt>Chain</dt>
+          <dd data-tone={chainOk ? 'ok' : 'danger'}>{chainOk ? 'VALID' : 'BROKEN'}</dd>
+        </div>
+        <div>
+          <dt>Typed reasons</dt>
+          <dd>{typed}</dd>
+        </div>
+      </dl>
+      <ol className="export-contents" aria-label="Packet contents">
+        {STEPS.map((label, i) => (
+          <li key={label}>
+            <span className="export-step">{label}</span>
+            <span className="muted">{contents[i]}</span>
+          </li>
+        ))}
+      </ol>
+      <div className="export-actions">
+        <button type="button" className="btn" data-testid="export-print" onClick={onPrint}>
+          Print packet
+        </button>
+        <button type="button" className="btn" data-testid="export-json" onClick={downloadJson}>
+          Download JSON
+        </button>
+        <button type="button" className="btn" data-testid="export-csv" onClick={() => downloadText(`igo-ledger-${v.f.id}.csv`, 'text/csv', ledgerToCsv(ledger.entries))}>
+          Download CSV ledger
+        </button>
+      </div>
+    </section>
+  )
+}
+
+export function ExamPacket({ v, ledger, onClose, autoPrint = false }: { v: View; ledger: Ledger; onClose: () => void; autoPrint?: boolean }) {
   const [verdict, setVerdict] = useState<ChainVerdict | null>(null)
   const [generatedAt] = useState(() => new Date().toISOString())
   const instant = assembledOnce || prefersReducedMotion()
@@ -31,6 +98,10 @@ export function ExamPacket({ v, ledger, onClose }: { v: View; ledger: Ledger; on
 
   const ready = verdict !== null && step >= STEPS.length
   const packet: Packet | null = verdict ? buildExamPacket({ ...v.draftCtx, ledger: ledger.entries, verdict, generated_at_utc: generatedAt }) : null
+  // print prints only this drawer (see @media print), so the dock's Print opens it and prints once it has assembled
+  useEffect(() => {
+    if (ready && autoPrint) window.print()
+  }, [ready, autoPrint])
 
   return (
     <div className="packet-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>

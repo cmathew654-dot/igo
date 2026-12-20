@@ -69,6 +69,15 @@ test.describe('layout', () => {
     await open(page)
     await loadCase(page, 'C01')
     await expect.poll(() => page.evaluate(layoutAudit, scroller), { timeout: 3000, message: 'default layout' }).toEqual([])
+    if (info.project.name === 'desktop') {
+      // height budget: header + conveyor + telemetry + middle split (detail closed) end within 940 px of the page top
+      const fold = await page.evaluate(() => {
+        window.scrollTo(0, 0)
+        return Math.round(document.querySelector('.desk-split')!.getBoundingClientRect().bottom + window.scrollY)
+      })
+      console.log(`[fold] desktop middle split ends at ${fold}px`)
+      expect(fold).toBeLessThanOrEqual(940)
+    }
     await scrubTo(page, 16)
     await page.getByTestId('cell-ext-agency').click()
     await expect(page.getByTestId('detail-bar')).toBeVisible()

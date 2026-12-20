@@ -18,6 +18,8 @@ const probe = () => {
     const parts = [...document.querySelectorAll('.desk-head, .desk-band, .desk-split, .desk-dock')]
     const minOpacity = parts.length ? Math.min(...parts.map((el) => Number(getComputedStyle(el).opacity))) : null
     frames.push({ t: Math.round(t), phase: intro ? intro.dataset.phase : 'gone', minOpacity })
+    // first frame with the overlay up: both backgrounds must be the cockpit ground, or the lift flashes
+    if (intro && !window.__bg) window.__bg = { intro: getComputedStyle(intro).backgroundColor, body: getComputedStyle(document.body).backgroundColor }
     if (t < 6500) requestAnimationFrame(tick)
   }
   requestAnimationFrame(tick)
@@ -38,6 +40,7 @@ try {
     }
     await page.waitForFunction(() => window.__frames && window.__frames.at(-1)?.t >= 6500, null, { timeout: 20000 })
     const frames = await page.evaluate(() => window.__frames)
+    const bg = await page.evaluate(() => window.__bg ?? null)
     const lastIntro = frames.findLastIndex((f) => f.phase !== 'gone')
     const goneAt = lastIntro < 0 || lastIntro === frames.length - 1 ? -1 : lastIntro + 1
     const after = goneAt < 0 ? [] : frames.slice(goneAt)
@@ -50,10 +53,14 @@ try {
       dip_frames_after_gone: dips.length,
       first_dip: dips[0] ?? null,
       final_min_opacity: last.minOpacity,
+      intro_bg: bg?.intro ?? null,
+      body_bg: bg?.body ?? null,
     })
   }
   const [full, skip] = result.runs
-  result.pass = full.gone_at_ms !== null && full.dip_frames_after_gone === 0 && full.final_min_opacity === 1 && skip.gone_at_ms !== null && skip.final_min_opacity === 1
+  const GROUND = 'rgb(8, 10, 14)'
+  result.bg_pass = result.runs.every((r) => r.intro_bg === GROUND && r.body_bg === GROUND)
+  result.pass = result.bg_pass && full.gone_at_ms !== null && full.dip_frames_after_gone === 0 && full.final_min_opacity === 1 && skip.gone_at_ms !== null && skip.final_min_opacity === 1
 } catch (e) {
   result.error = String((e && e.stack) || e)
 } finally {

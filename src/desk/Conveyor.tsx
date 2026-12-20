@@ -5,8 +5,9 @@ import { fmtMultiple, tokenParts, type ConveyorBlock, type Telemetry } from './m
 import './desk.css'
 import './conveyor.css'
 
-const MIN_PX = 124
-const MAX_PX = 172
+// width encodes the amount; height stays content-driven so the belt stays short
+const MIN_PX = 116
+const MAX_PX = 164
 const LO = Math.log(50_000)
 const HI = Math.log(2_000_000)
 const sizeOf = (amount: number) => {
@@ -28,7 +29,7 @@ function Block({ b, onSelect }: { b: ConveyorBlock; onSelect: (id: CaseId) => vo
       data-tone={b.tone}
       aria-pressed={b.active}
       aria-label={`Case ${b.index}: ${b.title}, ${usd(b.amount_usd)}, ${b.desk}, ${b.gates_cleared} of ${b.gates_total} gates cleared`}
-      style={{ width: px, minHeight: px, '--fill': fill } as CSSProperties}
+      style={{ width: px, minHeight: Math.round(px * 0.6), '--fill': fill } as CSSProperties}
       onClick={() => onSelect(b.case_id)} // a native button: Enter and Space both click
     >
       <span className="desk-block-fill" aria-hidden="true" />

@@ -4,7 +4,7 @@ import { CASES } from '../fixtures/cases'
 import { mockAdapter } from '../signal/mockAdapter'
 import { initialState, reducer } from '../state/reducer'
 import { derive } from '../ui/view'
-import { buildConveyor, buildFlowGraph, buildMatrix, buildTelemetry, checkSteps, suggestRationale, type MatrixCell } from './model'
+import { CELL_SHORT, buildConveyor, buildFlowGraph, buildMatrix, buildTelemetry, checkSteps, suggestRationale, type MatrixCell } from './model'
 
 const run = (s: CaseState, ...a: StampedAction[]) => a.reduce(reducer, s)
 const R = 'Reviewed against the case file.'
@@ -208,5 +208,12 @@ describe('buildConveyor and buildTelemetry', () => {
     expect(t.latency_ms).toBe(412)
     expect(t.next_deadline).toMatch(/^\w{3} \w{3} \d+, 2026 · 1:00 PM PT$/)
     expect(t).toMatchObject({ chain_valid: false, broken_seq: 3 })
+  })
+})
+
+describe('matrix short labels', () => {
+  it('every fixture gate has a short label of at most 24 characters', () => {
+    for (const f of Object.values(CASES))
+      for (const g of f.gates) expect(CELL_SHORT[`gate-${g.id}`]?.length ?? 99, g.id).toBeLessThanOrEqual(24)
   })
 })

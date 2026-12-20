@@ -164,6 +164,29 @@ export const RULE_SHORT: Record<RuleId, string> = {
   FIRM_ATO_PROCEDURE: 'Firm ATO procedure',
 }
 
+/** Matrix-cell labels, keyed by cell id: two lines at most in a ~80 px column. The detail bar shows the full label. */
+export const CELL_SHORT: Record<string, string> = {
+  finra2165_notify_tc: '2165 · notify TC',
+  ca15630_2_delay_expiry: '15630.2 delay · T+15',
+  'ext-internal': '+10 bd internal',
+  'ext-agency': '+30 bd agency',
+  'ext-ca': 'CA delay · agency ext',
+  ca15630_2_written_report: '15630.2 · written · 2 wd',
+  escalation_agency_report: 'Escalation · agency',
+  'gate-callback_pre_change_phone': 'Callback · prior phone',
+  'gate-tc_disposition': 'TC disposition',
+  'gate-principal_review_memo': 'Principal memo',
+  'gate-death_certificate': 'Death certificate',
+  'gate-letters_testamentary': 'Letters testamentary',
+  'gate-beneficiary_claim_form': 'Beneficiary claim',
+  'gate-counsel_review_memo': 'Counsel memo',
+  'gate-callback_prior_phone': 'Callback · prior phone',
+  'gate-loa_signature_verification': 'LOA signature',
+  'gate-acat_reclaim_desk': 'ACAT reclaim desk',
+  'gate-principal_review': 'Principal review',
+  'gate-escrow_callback': 'Escrow callback',
+}
+
 const AGENCY_LABEL: Record<Agency, string> = { APS: 'APS', LAW_ENFORCEMENT: 'law enforcement', DFPI: 'DFPI', COURT: 'court' }
 const ACTIVE = ['INITIAL', 'INTERNAL_EXTENSION', 'AGENCY_EXTENSION']
 const SOC342_WHY = 'Not applicable: covers banks and credit unions only; broker-dealers and investment advisers report under § 15630.2(b).'

@@ -1,11 +1,11 @@
-/* Flow canvas panel: dark slate instrument inside the cream app. Text on slate stays >= 4.5:1. */
+/* Flow canvas panel: the cockpit's own surface tokens. Text on slate stays >= 4.5:1. */
 .flow-panel {
-  --flow-slate: #23272b;
-  --flow-chip: #2c3136;
-  --flow-rule: #3b4146;
-  --flow-text: #ede8de;
-  --flow-muted: #b9b1a4;
-  --flow-danger: #e27a62;
+  --flow-slate: var(--surface);
+  --flow-chip: var(--card);
+  --flow-rule: var(--rule-strong);
+  --flow-text: var(--ink);
+  --flow-muted: var(--ink-muted);
+  --flow-danger: var(--danger);
   position: relative;
   width: 100%;
   height: 100%;
@@ -14,8 +14,8 @@
   background-color: var(--flow-slate);
   /* faint 40px coordinate grid under both renderers */
   background-image:
-    linear-gradient(to right, rgb(237 232 222 / 0.05) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(237 232 222 / 0.05) 1px, transparent 1px);
+    linear-gradient(to right, rgb(255 255 255 / 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.04) 1px, transparent 1px);
   background-size: 40px 40px;
   background-position: -1px -1px;
   color: var(--flow-text);

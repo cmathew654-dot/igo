@@ -228,6 +228,7 @@ test('R resets the case: ledger back to its 2 opening entries, clock at Day 0', 
 
 test('drafts: Download saves the draft text locally', async ({ page }) => {
   const { readFile } = await import('node:fs/promises')
+  await page.getByTestId('dock-tab-drafts').click()
   await expect(page.getByText('Copy or download only · nothing is sent')).toBeVisible()
   const [d] = await Promise.all([page.waitForEvent('download'), page.getByTestId('draft-download').click()])
   expect(d.suggestedFilename()).toBe('C01-client_hold_notice.txt')

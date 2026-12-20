@@ -16,7 +16,7 @@ import { Header } from './ui/Strip'
 import { EventDelta } from './ui/Evidence'
 import { Drafts } from './ui/Decision'
 import { LedgerRail } from './ui/Audit'
-import { ExamPacket } from './ui/ExamPacket'
+import { ExamPacket, ExportPanel } from './ui/ExamPacket'
 import { CASE_CLASS_LABEL, prefersReducedMotion } from './ui/labels'
 import { buildConveyor, buildFlowGraph, buildMatrix, buildTelemetry } from './desk/model'
 import { Conveyor } from './desk/Conveyor'
@@ -27,6 +27,12 @@ import FlowPanel from './desk/flow/FlowPanel'
 import type { FlowFilter } from './desk/flow/types'
 
 const ADAPTER_CYCLE: AdapterMode[] = ['ANOMALY', 'CLEAN', 'OFFLINE']
+type DockTab = 'delta' | 'drafts' | 'export'
+const DOCK_TABS: Array<[DockTab, string]> = [
+  ['delta', 'Event Delta'],
+  ['drafts', 'Drafts'],
+  ['export', 'Exam Export'],
+]
 const PAYOFF_MS = 2600
 
 const typingTarget = (t: EventTarget | null) =>
@@ -79,6 +85,8 @@ export default function App() {
   }, [])
 
   const [packetOpen, setPacketOpen] = useState(false)
+  const [printPacket, setPrintPacket] = useState(false)
+  const [dockTab, setDockTab] = useState<DockTab>('delta')
   const [brandHover, setBrandHover] = useState(false)
   const [payoff, setPayoff] = useState(false)
   const [dismissed, setDismissed] = useState<CaseState['last_denial']>(null)
@@ -226,10 +234,42 @@ export default function App() {
           )}
         </main>
 
+        {/* pass 2: the AnalyticsRow mounts here, between the middle split and the dock */}
+
         <section className="desk-dock" aria-label="Evidence and audit">
           <div className="dock-left">
-            <EventDelta v={v} dispatch={dispatch} />
-            <Drafts v={v} />
+            <div className="tabs dock-tabs" role="tablist" aria-label="Case workspace">
+              {DOCK_TABS.map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  id={`dock-tab-${id}`}
+                  aria-selected={dockTab === id}
+                  aria-controls="dock-panel"
+                  className="tab dock-tab"
+                  data-testid={`dock-tab-${id}`}
+                  onClick={() => setDockTab(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="dock-panel" id="dock-panel" role="tabpanel" aria-labelledby={`dock-tab-${dockTab}`}>
+              {dockTab === 'delta' && <EventDelta v={v} dispatch={dispatch} />}
+              {dockTab === 'drafts' && <Drafts v={v} />}
+              {dockTab === 'export' && (
+                <ExportPanel
+                  v={v}
+                  ledger={ledger}
+                  chainOk={chainOk}
+                  onPrint={() => {
+                    setPrintPacket(true)
+                    setPacketOpen(true)
+                  }}
+                />
+              )}
+            </div>
           </div>
           <div className="dock-right">
             <LedgerRail
@@ -269,7 +309,17 @@ export default function App() {
           </div>
         )}
       </div>
-      {packetOpen && <ExamPacket v={v} ledger={ledger} onClose={() => setPacketOpen(false)} />}
+      {packetOpen && (
+        <ExamPacket
+          v={v}
+          ledger={ledger}
+          autoPrint={printPacket}
+          onClose={() => {
+            setPacketOpen(false)
+            setPrintPacket(false)
+          }}
+        />
+      )}
     </>
   )
 }
