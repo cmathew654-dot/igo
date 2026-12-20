@@ -5,13 +5,15 @@ import { CASES, OUT, loadCase, open, openLinear, scrubTo, shot, watch } from './
 const RAW_TIME = /\d{1,2}:\d{2}(:\d{2})?(\.\d+)?Z\b|\bUTC\b|\d{4}-\d{2}-\d{2}T\d{2}/
 // split so the repo itself never contains either banned word
 const BANNED = new RegExp(['gu' + 'ts', 'senti' + 'fi'].join('|'), 'i')
-const TRUTH = 'Synthetic Case Fixtures · Browser-Local Prototype · Mock Identity Signal · Zero External Writes'
-const PII = 'Synthetic demo only — do not enter real client PII.'
+const FOOTER = 'Interactive demo · sample data only · nothing leaves your browser.'
 
 async function textChecks(page: Page, where: string) {
   const text = await page.evaluate(() => document.body.innerText)
   expect(text.match(RAW_TIME)?.[0] ?? null, `raw UTC/ISO time in ${where}`).toBeNull()
   expect(text.match(BANNED)?.[0] ?? null, `banned word in ${where}`).toBeNull()
+  expect(text.match(/\bsynthetic\b/i)?.[0] ?? null, `repeated "synthetic" label in ${where}`).toBeNull()
+  const loadedMono = await page.evaluate(() => [...document.fonts].some((f) => /jetbrains/i.test(f.family) && f.status === 'loaded'))
+  expect(loadedMono, `JetBrains Mono loaded in ${where}`).toBe(false)
 }
 
 test.describe('hygiene', () => {
@@ -28,9 +30,8 @@ test.describe('hygiene', () => {
         expect(sw, `horizontal overflow (${cell ?? 'desk'})`).toBe(iw)
         await textChecks(page, `${id}/${cell ?? 'desk'}`)
       }
-      await expect(page.getByTestId('truth-chip').locator('.truth-chip')).toHaveText(TRUTH)
-      await expect(page.getByTestId('truth-chip').locator('.truth-chip')).toBeVisible()
-      await expect(page.getByTestId('truth-chip').getByText(PII, { exact: true })).toBeVisible()
+      await expect(page.getByTestId('truth-chip')).toHaveText(FOOTER)
+      await expect(page.getByTestId('truth-chip')).toBeVisible()
       expect(w.errors).toEqual([])
       expect(w.external).toEqual([])
     })
@@ -204,7 +205,7 @@ test.describe('linear hygiene', () => {
       const { sw, iw } = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth }))
       expect(sw, `horizontal overflow (linear ${tab})`).toBe(iw)
       await textChecks(page, `linear/${tab}`)
-      await expect(page.getByTestId('truth-chip').locator('.truth-chip')).toHaveText(TRUTH)
+      await expect(page.getByTestId('truth-chip')).toHaveText(FOOTER)
       let all: Awaited<ReturnType<typeof contrastAudit>> = []
       await expect
         .poll(

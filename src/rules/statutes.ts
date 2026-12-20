@@ -107,8 +107,8 @@ export const STATUTES: Record<RuleId, StatuteRule> = {
   FIRM_ESTATE_PROCEDURE: {
     id: 'FIRM_ESTATE_PROCEDURE',
     version: 'synthetic-1',
-    citation: 'Firm estate-servicing procedure (synthetic)',
-    title: 'Deceased-owner account procedure (synthetic firm policy)',
+    citation: 'Firm estate-servicing procedure',
+    title: 'Deceased-owner account procedure (firm policy)',
     jurisdiction: 'FIRM_POLICY',
     applies_to: ['FIRM'],
     effective_date: '2026-01-01',
@@ -116,14 +116,14 @@ export const STATUTES: Record<RuleId, StatuteRule> = {
     verified_on: '2026-12-18',
     params: {},
     summary:
-      'Synthetic firm procedure for this prototype. The account is frozen on notice of death. Nothing is distributed until the death certificate, letters testamentary and claim form are on file and counsel has reviewed any conflict between a will and the beneficiary designation.',
+      'Internal firm policy. The account is frozen on notice of death. Nothing is distributed until the death certificate, letters testamentary and claim form are on file and counsel has reviewed any conflict between a will and the beneficiary designation.',
     exceptions: [],
   },
   FIRM_ATO_PROCEDURE: {
     id: 'FIRM_ATO_PROCEDURE',
     version: 'synthetic-1',
-    citation: 'Firm account-takeover procedure (synthetic)',
-    title: 'Account takeover hold procedure (synthetic firm policy)',
+    citation: 'Firm account-takeover procedure',
+    title: 'Account takeover hold procedure (firm policy)',
     jurisdiction: 'FIRM_POLICY',
     applies_to: ['FIRM'],
     effective_date: '2026-01-01',
@@ -131,7 +131,7 @@ export const STATUTES: Record<RuleId, StatuteRule> = {
     verified_on: '2026-12-18',
     params: {},
     summary:
-      'Synthetic firm procedure for this prototype. An outbound transfer that follows a recent change of contact details is held until the client is reached on the prior verified phone, signatures are verified and a principal reviews the case.',
+      'Internal firm policy. An outbound transfer that follows a recent change of contact details is held until the client is reached on the prior verified phone, signatures are verified and a principal reviews the case.',
     exceptions: [],
   },
 }

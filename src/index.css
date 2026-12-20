@@ -29,7 +29,7 @@
   --t-fast: 140ms;
   --t-med: 180ms;
   --t-slow: 220ms;
-  --mono: 'JetBrains Mono', ui-monospace, monospace;
+  --mono: var(--sans);
   --sans: 'Albert Sans', system-ui, sans-serif;
   --font-display: 'Familjen Grotesk', 'Albert Sans', system-ui, sans-serif;
   --gutter: 32px;
@@ -96,9 +96,9 @@ a:hover {
 }
 
 .mono {
-  font-family: var(--mono);
+  font-family: var(--sans);
   font-size: 12px;
-  font-variant-numeric: normal;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Display face: wordmark and headings. Body, controls and numbers stay --sans. */
@@ -964,12 +964,10 @@ pre.mono {
 .lrow-pending {
   margin: 8px;
   padding: 10px 12px;
-  border: 1.5px dashed var(--ink-muted);
-  border-radius: 2px;
-  font-family: var(--mono);
-  font-size: 10.5px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  border: 1px dashed var(--rule-strong);
+  border-radius: 6px;
+  font-family: var(--sans);
+  font-size: 12px;
   text-align: center;
   color: var(--ink-muted);
 }

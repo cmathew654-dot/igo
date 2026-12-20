@@ -76,8 +76,8 @@ export function ruleDeterminations(f: CaseFixture, regime: Regime): RuleDetermin
         case 'FINRA_4511_SEA_17A4': return 'Applies: every hold decision and notice is a book and record.'
         case 'CA_WIC_15630_2': return `Applies: ${who}, an elder under California law, and financial abuse is reasonably suspected.`
         case 'SEC_REG_S_ID': return 'Applies: contact details changed shortly before an outbound transfer, an identity theft red flag.'
-        case 'FIRM_ESTATE_PROCEDURE': return 'Applies: the account owner has died; synthetic firm estate procedure.'
-        case 'FIRM_ATO_PROCEDURE': return 'Applies: the request pattern matches account takeover; synthetic firm procedure.'
+        case 'FIRM_ESTATE_PROCEDURE': return 'Applies: the account owner has died; firm estate procedure.'
+        case 'FIRM_ATO_PROCEDURE': return 'Applies: the request pattern matches account takeover; firm procedure.'
       }
     }
     if (id === 'FINRA_2165' || id === 'CA_WIC_15630_2' || id === 'FINRA_4512') {

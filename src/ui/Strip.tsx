@@ -29,7 +29,6 @@ export function Header({ regime, role, dispatch, brandOpen, onBrandHover, onRese
           <Wordmark open={brandOpen !== null} anchor="start" tempo={brandOpen === 'payoff' ? 'payoff' : 'hover'} />
         </span>
       </h1>
-      <span className="head-pill">Synthetic · Browser-Local · Zero External Writes</span>
       <div className="head-controls">
         {modeToggle}
         <Segmented

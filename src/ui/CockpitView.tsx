@@ -5,7 +5,6 @@ import { BRAND } from '../brand'
 import { RULESET_VERSION } from '../rules/statutes'
 import { toDateInt } from '../rules/calendar'
 import { formatDateInt } from '../format'
-import { TRUTH_LABELS } from '../export/packet'
 import type { Dispatch, View } from './view'
 import type { Ledger } from './useLedger'
 import { Header } from './Strip'
@@ -120,8 +119,7 @@ export function CockpitView(p: CockpitProps) {
 
       <footer className="foot">
         <p className="truth" data-testid="truth-chip">
-          <span className="truth-chip">{TRUTH_LABELS.join(' · ')}</span>
-          <span className="truth-pii">Synthetic demo only — do not enter real client PII.</span>
+          <span>Interactive demo · sample data only · nothing leaves your browser.</span>
         </p>
         <span>
           {BRAND.name} · {BRAND.expansion} · built by {BRAND.author}, {BRAND.authorCredentials}

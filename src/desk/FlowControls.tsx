@@ -37,7 +37,7 @@ export function FlowControls(props: {
     <div ref={ref} className="desk-card" data-testid="flow-controls">
       <div className="desk-card-clock">
         <label htmlFor="scrubber" className="desk-card-k">
-          Preview date (demo)
+          Preview date
         </label>
         <span className="desk-card-day">
           <span data-testid="sim-day">Day {props.day}</span> · {date}

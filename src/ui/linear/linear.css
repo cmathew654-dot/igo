@@ -80,7 +80,7 @@
     --ease: var(--ease-out-quart);
 
     --sans: 'Inter Variable', 'Inter', system-ui, sans-serif;
-    --mono: 'JetBrains Mono', ui-monospace, monospace;
+    --mono: var(--sans);
     scrollbar-color: var(--border-solid) transparent;
   }
 

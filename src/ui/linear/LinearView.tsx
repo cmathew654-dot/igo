@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronRight, Command, FileDown, Inbox, Menu } from 'lucide-react'
 import type { CaseId, CaseState } from '../../types'
-import { TRUTH_LABELS } from '../../export/packet'
 import type { ConveyorBlock, MatrixColumn, Telemetry } from '../../desk/model'
 import type { Dispatch, View } from '../view'
 import { Segmented } from '../controls'
@@ -176,7 +175,6 @@ export function LinearView(p: LinearProps) {
           >
             <Wordmark open={p.brandOpen !== null} anchor="start" tempo={p.brandOpen === 'payoff' ? 'payoff' : 'hover'} />
           </h1>
-          <span className="lin-badge">Synthetic · Local</span>
         </header>
 
         <p className="lin-side-k" id="lin-cases-h">
@@ -355,8 +353,7 @@ export function LinearView(p: LinearProps) {
         </div>
 
         <footer className="lin-foot" data-testid="truth-chip">
-          <span className="truth-chip">{TRUTH_LABELS.join(' · ')}</span>
-          <span>Synthetic demo only — do not enter real client PII.</span>
+          <span>Interactive demo · sample data only · nothing leaves your browser.</span>
         </footer>
       </main>
     </div>

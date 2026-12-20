@@ -216,7 +216,7 @@ export function Overview({ v, dispatch, telemetry, columns }: { v: View; dispatc
         )}
 
         <details className="lin-raw lin-demo-date" data-testid="demo-date-fold">
-          <summary>Simulate future date (demo only)</summary>
+          <summary>Preview a future date</summary>
           <div className="lin-demo-date-body">
             <p className="lin-note lin-num">
               Previewing <strong {...(!plan.placed ? { 'data-testid': 'sim-day' } : {})}>Day {s.scrub_bd}</strong> · {v.dateOfBd(s.scrub_bd)}
