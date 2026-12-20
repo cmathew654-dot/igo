@@ -1,5 +1,5 @@
 import { expect, type Page, type TestInfo } from '@playwright/test'
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 
 export const CASES = ['C01', 'C02', 'C03', 'C04'] as const
 export const OUT = 'qa/out'
@@ -56,6 +56,7 @@ export async function expectDenial(page: Page, code: string) {
 
 export async function shot(page: Page, info: TestInfo, state: string) {
   // the desktop flow is sticky: a full-page capture taken mid-scroll would freeze it at the scrolled offset
+  mkdirSync(OUT, { recursive: true })
   await page.evaluate(() => window.scrollTo(0, 0))
   const path = `${OUT}/e2e-${info.project.name}-${state}.png`
   const full = await page.screenshot({ fullPage: true })
