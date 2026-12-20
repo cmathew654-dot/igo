@@ -59,6 +59,49 @@ test('structuring: three $49,000 splits roll up to $147,000', async ({ page }) =
   await expect(page.getByTestId('rolling-aggregate')).toContainText('$147,000')
 })
 
+test('telemetry: C01 never reads a bare $0; split wires add the simulated share', async ({ page }) => {
+  const tm = page.getByTestId('telemetry-rolling')
+  await expect(tm).toHaveText('Prior 5-bd: $0 · +$185K req')
+  await page.getByTestId('structuring-toggle').click()
+  await expect(tm).toHaveText('Prior 5-bd: $147K (3 × $49K sim) · +$185K req')
+  await expect(tm.locator('.desk-tm-sim')).toHaveCSS('color', 'rgb(120, 162, 212)')
+})
+
+test('analytics: the outflow chart follows the split-wire toggle', async ({ page }) => {
+  const rolling = page.getByTestId('ax-bar-rolling')
+  await expect(page.getByTestId('ax-bar-median')).toContainText('$10K')
+  await expect(page.getByTestId('ax-bar-request')).toContainText('$185K 18.5×')
+  await expect(rolling).toContainText('$0')
+  await expect(rolling).not.toHaveAttribute('data-sim')
+  await page.getByTestId('structuring-toggle').click()
+  await expect(rolling).toContainText('$147K')
+  await expect(rolling).toHaveAttribute('data-sim', 'true')
+  await expect(page.getByTestId('ax-outflow')).toContainText('3 × $49K sim')
+  await page.getByTestId('structuring-toggle').click()
+  await expect(rolling).toContainText('$0')
+})
+
+test('analytics: a treemap tile selects its case', async ({ page }) => {
+  await expect(page.getByTestId('ax-tile-C01')).toHaveAttribute('aria-pressed', 'true')
+  await page.getByTestId('ax-tile-C02').click()
+  await expect(page.locator('.desk-caption-id')).toHaveText('C02')
+  await expect(page.locator('.desk-title')).toHaveText('Deceased-owner IRA, contested beneficiary')
+  await expect(page.getByTestId('ax-tile-C02')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('conveyor-block-C02')).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('analytics: Offline mode shows TIMEOUT ticks and the offline readout', async ({ page }) => {
+  const adapter = page.getByTestId('ax-adapter')
+  await expect(adapter.locator('[data-status="TIMEOUT"]')).toHaveCount(0)
+  await expect(page.getByTestId('ax-adapter-readout')).toHaveText('ANOMALY · 412 ms · HIGH')
+  await page.getByTestId('adapter-OFFLINE').click()
+  await signalSettled(page)
+  await expect(page.getByTestId('ax-adapter-readout')).toHaveText('OFFLINE · 2500 ms · UNKNOWN')
+  await expect(adapter.locator('[data-status="TIMEOUT"]')).toHaveCount(6)
+  await expect(adapter.locator('.ax-tick').last()).toHaveAttribute('aria-label', 'Check 24 of 24: TIMEOUT')
+  await expect(adapter).toContainText('18/24 OK · 6 TIMEOUT')
+})
+
 test('Case 01: typed hold reason, extensions, scrub walk 0 → 16 → 26 → 56', async ({ page }, info) => {
   await shot(page, info, 'c01-default')
   await setRole(page, 'REGISTERED_PRINCIPAL_24')

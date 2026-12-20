@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { CELL_SHORT, tokenParts, type CellState, type MatrixColumn } from './model'
 import './desk.css'
 
@@ -21,10 +21,26 @@ export function Matrix(props: { caseId: string; columns: MatrixColumn[]; selecte
     mem.caseId = props.caseId
     mem.states = new Map(cells.map((c) => [c.id, c.state]))
   })
+  // bottom cue only while the scroller has more below (desktop, where the matrix scrolls inside)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const [more, setMore] = useState(false)
+  useEffect(() => {
+    const el = scrollRef.current!
+    const check = () => setMore(el.scrollHeight - el.scrollTop - el.clientHeight > 1)
+    check()
+    el.addEventListener('scroll', check, { passive: true })
+    const ro = new ResizeObserver(check)
+    ro.observe(el)
+    ro.observe(el.firstElementChild!)
+    return () => {
+      el.removeEventListener('scroll', check)
+      ro.disconnect()
+    }
+  }, [])
   const counts = new Map<CellState, number>()
   for (const c of cells) counts.set(c.state, (counts.get(c.state) ?? 0) + 1)
   return (
-    <div className="desk-matrix-wrap">
+    <div className="desk-matrix-wrap" data-more={more || undefined}>
       <ul className="desk-legend" aria-label="Cell states">
         {LEGEND.filter((s) => counts.has(s)).map((s) => (
           <li key={s} data-state={s}>
@@ -33,7 +49,7 @@ export function Matrix(props: { caseId: string; columns: MatrixColumn[]; selecte
           </li>
         ))}
       </ul>
-      <div className="desk-matrix-scroll">
+      <div className="desk-matrix-scroll" ref={scrollRef}>
         <div className="desk-matrix" role="grid" aria-label="Rule matrix">
           {props.columns.map((col) => {
             const open = col.cells.filter((c) => c.state === 'DUE' || c.state === 'BLOCKED').length

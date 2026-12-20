@@ -4,7 +4,7 @@ import { CASES } from '../fixtures/cases'
 import { mockAdapter } from '../signal/mockAdapter'
 import { initialState, reducer } from '../state/reducer'
 import { derive } from '../ui/view'
-import { CELL_SHORT, buildConveyor, buildFlowGraph, buildMatrix, buildTelemetry, checkSteps, suggestRationale, type MatrixCell } from './model'
+import { ADAPTER_SLOTS, CELL_SHORT, adapterReadout, adapterTicks, aggregateLabel, buildConveyor, gateBucket, outflowBars, sliceTree, usdCompact, buildFlowGraph, buildMatrix, buildTelemetry, checkSteps, suggestRationale, type MatrixCell } from './model'
 
 const run = (s: CaseState, ...a: StampedAction[]) => a.reduce(reducer, s)
 const R = 'Reviewed against the case file.'
@@ -215,5 +215,66 @@ describe('matrix short labels', () => {
   it('every fixture gate has a short label of at most 24 characters', () => {
     for (const f of Object.values(CASES))
       for (const g of f.gates) expect(CELL_SHORT[`gate-${g.id}`]?.length ?? 99, g.id).toBeLessThanOrEqual(24)
+  })
+})
+
+describe('analytics row', () => {
+  const on = (s: CaseState) => run(s, { type: 'TOGGLE_STRUCTURING', on: true })
+
+  it('compact USD keeps K/M readable', () => {
+    expect([0, 10_000, 49_000, 147_000, 185_000, 1_420_000].map(usdCompact)).toEqual(['$0', '$10K', '$49K', '$147K', '$185K', '$1.42M'])
+  })
+
+  it('C01 strip label: $0 prior plus the request, then the simulated splits', async () => {
+    const s = await withSignal('C01')
+    const off = aggregateLabel(buildTelemetry(derive(s), { ok: true }))
+    expect(`${off.prior} · ${off.req}`).toBe('Prior 5-bd: $0 · +$185K req')
+    expect(off.sim).toBeNull()
+    const sim = aggregateLabel(buildTelemetry(derive(on(s)), { ok: true }))
+    expect(`${sim.prior} ${sim.sim} · ${sim.req}`).toBe('Prior 5-bd: $147K (3 × $49K sim) · +$185K req')
+  })
+
+  it('outflow bars: C01 on one linear scale, the sim aggregate flagged; C02 has no median', async () => {
+    const s = await withSignal('C01')
+    const a = outflowBars(CASES.C01, s)
+    expect(a.bars.map((b) => [b.id, b.usd, b.sim])).toEqual([['median', 10_000, false], ['request', 185_000, false], ['rolling', 0, false]])
+    expect(a.bars[1].frac).toBe(1)
+    expect(a.bars[0].frac).toBeCloseTo(10 / 185)
+    expect(a.multiple).toBe(18.5)
+    const b = outflowBars(CASES.C01, on(s))
+    expect(b.bars[2]).toMatchObject({ usd: 147_000, sim: true })
+    expect(b.bars[2].frac).toBeCloseTo(147 / 185)
+    const c = outflowBars(CASES.C02, await withSignal('C02'))
+    expect(c.bars[0]).toMatchObject({ usd: null, frac: 0 })
+    expect(c.multiple).toBeNull()
+  })
+
+  it('gate buckets', () => {
+    expect(gateBucket('MANUAL_HOLD_PENDING')).toBe('HOLD')
+    expect(gateBucket('HOLD_EXT_AGENCY')).toBe('HOLD')
+    expect(gateBucket('ESCALATED_BLOCKED')).toBe('HOLD')
+    expect(gateBucket('INTAKE')).toBe('REVIEW')
+    expect(gateBucket('FAST_PATH_REVIEW')).toBe('REVIEW')
+    expect(gateBucket('CLEARED_APPROVED')).toBe('CLEAR')
+    expect(gateBucket('EXPIRED_LOCKED')).toBe('EXPIRED')
+  })
+
+  it('slice tree: largest first, alternating direction, weights sum', () => {
+    const t = sliceTree([{ id: 'C01', w: 185 }, { id: 'C02', w: 640 }, { id: 'C03', w: 1420 }, { id: 'C04', w: 310 }], (x) => x.w)
+    const flat = (n: typeof t, depth = 0): string[] =>
+      'leaf' in n ? [`${depth}:${n.leaf.id}:${n.weight}`] : [`${depth}:${n.dir}:${n.weight}`, ...n.kids.flatMap((k) => flat(k, depth + 1))]
+    expect(flat(t)).toEqual(['0:row:2555', '1:C03:1420', '1:col:1135', '2:C02:640', '2:row:495', '3:C04:310', '3:C01:185'])
+  })
+
+  it('adapter ticks are a pure function of the mode; offline times out the latest slots', async () => {
+    for (const m of ['ANOMALY', 'CLEAN'] as const) expect(adapterTicks(m)).toEqual(Array(ADAPTER_SLOTS).fill('OK'))
+    const off = adapterTicks('OFFLINE')
+    expect(off).toHaveLength(ADAPTER_SLOTS)
+    expect(off.slice(0, 18).every((t) => t === 'OK')).toBe(true)
+    expect(off.slice(18).every((t) => t === 'TIMEOUT')).toBe(true)
+    expect(adapterTicks('OFFLINE')).toEqual(off)
+    expect(adapterReadout('OFFLINE', (await withSignal('C04', 'OFFLINE')).signal)).toBe('OFFLINE · 2500 ms · UNKNOWN')
+    expect(adapterReadout('ANOMALY', (await withSignal('C01')).signal)).toBe('ANOMALY · 412 ms · HIGH')
+    expect(adapterReadout('CLEAN', null)).toBe('CLEAN · PENDING')
   })
 })

@@ -1,4 +1,4 @@
-import type { Agency, CaseFixture, CaseState, DenialReason, Obligation, ReviewerAction, RuleId } from '../types'
+import type { AdapterMode, Agency, CaseFixture, CaseState, DenialReason, Obligation, ReviewerAction, RuleId } from '../types'
 import type { View } from '../ui/view'
 import type { FlowGraph, FlowLink, FlowNode, FlowTone } from './flow/types'
 import { reducer } from '../state/reducer'
@@ -580,6 +580,8 @@ export interface Telemetry {
   rolling_5bd_aggregate_usd: number
   signal_status: string
   latency_ms: number | null
+  request_usd: number
+  splits: ReturnType<typeof structuringAggregate>
   next_deadline: string
   chain_valid: boolean
   broken_seq: number | null
@@ -593,8 +595,75 @@ export function buildTelemetry(v: View, chain: { ok: boolean; broken_seq?: numbe
     rolling_5bd_aggregate_usd: agg?.aggregate_usd ?? 0,
     signal_status: v.s.signal?.status ?? 'PENDING',
     latency_ms: v.s.signal?.latency_ms ?? null,
+    request_usd: v.f.event.amount_usd,
+    splits: agg,
     next_deadline: d && d.due_date !== null ? `${formatDateInt(d.due_date)} · 1:00 PM PT` : 'None',
     chain_valid: chain.ok,
     broken_seq: chain.broken_seq ?? null,
   }
+}
+
+// ---------- Analytics row ----------
+
+const compactUsd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 2 })
+/** $0 · $10K · $185K · $1.42M */
+export const usdCompact = (n: number) => compactUsd.format(n)
+
+/** The strip's rolling-aggregate reading, in parts so the simulated share can carry the --sim colour. */
+export function aggregateLabel(t: Pick<Telemetry, 'rolling_5bd_aggregate_usd' | 'request_usd' | 'splits'>) {
+  return {
+    prior: `Prior 5-bd: ${usdCompact(t.rolling_5bd_aggregate_usd)}`,
+    sim: t.splits ? `(${t.splits.count} × ${usdCompact(t.splits.each_usd)} sim)` : null,
+    req: `+${usdCompact(t.request_usd)} req`,
+  }
+}
+
+export interface OutflowBar {
+  id: 'median' | 'request' | 'rolling'
+  label: string
+  usd: number | null // null = no trailing history on file
+  sim: boolean
+  frac: number // share of the largest bar, linear
+}
+
+/** Trailing median vs the active request vs the rolling 5-bd aggregate, on one linear scale. */
+export function outflowBars(f: CaseFixture, s: CaseState) {
+  const agg = structuringAggregate(f, s)
+  const rows: Omit<OutflowBar, 'frac'>[] = [
+    { id: 'median', label: '12-mo median', usd: f.event.trailing_12mo_median_disbursement_usd, sim: false },
+    { id: 'request', label: 'Active request', usd: f.event.amount_usd, sim: false },
+    { id: 'rolling', label: 'Rolling 5-bd', usd: agg?.aggregate_usd ?? 0, sim: agg !== null },
+  ]
+  const max = Math.max(...rows.map((r) => r.usd ?? 0))
+  return {
+    bars: rows.map((r) => ({ ...r, frac: (r.usd ?? 0) / max })),
+    multiple: trailingMultiple(f),
+    splits: agg,
+  }
+}
+
+export type GateBucket = 'HOLD' | 'REVIEW' | 'CLEAR' | 'EXPIRED'
+export const gateBucket = (d: DeskState): GateBucket =>
+  d === 'CLEARED_APPROVED' ? 'CLEAR' : d === 'EXPIRED_LOCKED' ? 'EXPIRED' : d === 'INTAKE' || d === 'FAST_PATH_REVIEW' ? 'REVIEW' : 'HOLD'
+
+export type SliceNode<T> = { leaf: T; weight: number } | { dir: 'row' | 'col'; weight: number; kids: SliceNode<T>[] }
+
+/** Slice-and-dice treemap: the largest item takes a slice, the rest split the remainder the other way. Weights become flex-grow. */
+export function sliceTree<T>(items: T[], weightOf: (t: T) => number, dir: 'row' | 'col' = 'row'): SliceNode<T> {
+  const [first, ...rest] = [...items].sort((a, b) => weightOf(b) - weightOf(a))
+  if (!rest.length) return { leaf: first, weight: weightOf(first) }
+  const tail = sliceTree(rest, weightOf, dir === 'row' ? 'col' : 'row')
+  return { dir, weight: weightOf(first) + tail.weight, kids: [{ leaf: first, weight: weightOf(first) }, tail] }
+}
+
+export const ADAPTER_SLOTS = 24
+const OFFLINE_TIMEOUT_SLOTS = 6
+export type AdapterTick = 'OK' | 'TIMEOUT'
+/** Synthetic adapter check history, oldest first: a pure function of the mode. Offline turns the latest slots to TIMEOUT. */
+export const adapterTicks = (mode: AdapterMode): AdapterTick[] =>
+  Array.from({ length: ADAPTER_SLOTS }, (_, i) => (mode === 'OFFLINE' && i >= ADAPTER_SLOTS - OFFLINE_TIMEOUT_SLOTS ? 'TIMEOUT' : 'OK'))
+
+/** 'ANOMALY · 412 ms · HIGH', 'OFFLINE · 2500 ms · UNKNOWN', or '· PENDING' while the request is in flight. */
+export function adapterReadout(mode: AdapterMode, signal: CaseState['signal']) {
+  return signal ? `${mode} · ${signal.latency_ms} ms · ${signal.risk_band}` : `${mode} · PENDING`
 }

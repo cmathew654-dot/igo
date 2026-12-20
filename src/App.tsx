@@ -17,6 +17,7 @@ import { EventDelta } from './ui/Evidence'
 import { Drafts } from './ui/Decision'
 import { LedgerRail } from './ui/Audit'
 import { ExamPacket, ExportPanel } from './ui/ExamPacket'
+import { AnalyticsRow } from './ui/AnalyticsRow'
 import { CASE_CLASS_LABEL, prefersReducedMotion } from './ui/labels'
 import { buildConveyor, buildFlowGraph, buildMatrix, buildTelemetry } from './desk/model'
 import { Conveyor } from './desk/Conveyor'
@@ -234,7 +235,7 @@ export default function App() {
           )}
         </main>
 
-        {/* pass 2: the AnalyticsRow mounts here, between the middle split and the dock */}
+        <AnalyticsRow f={v.f} s={state} blocks={blocks} onSelect={(case_id) => dispatch({ type: 'LOAD_CASE', case_id })} />
 
         <section className="desk-dock" aria-label="Evidence and audit">
           <div className="dock-left">

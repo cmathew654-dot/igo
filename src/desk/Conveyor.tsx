@@ -1,7 +1,7 @@
 import type { CaseId } from '../types'
 import { usd } from '../format'
 import { Fragment, type CSSProperties } from 'react'
-import { fmtMultiple, tokenParts, type ConveyorBlock, type Telemetry } from './model'
+import { aggregateLabel, fmtMultiple, gateBucket, tokenParts, type ConveyorBlock, type Telemetry } from './model'
 import './desk.css'
 import './conveyor.css'
 
@@ -14,8 +14,6 @@ const sizeOf = (amount: number) => {
   const t = Math.min(1, Math.max(0, (Math.log(amount) - LO) / (HI - LO)))
   return Math.round(MIN_PX + t * (MAX_PX - MIN_PX))
 }
-
-const TONE_WORD = { danger: 'Hold', warn: 'Review', ok: 'Clear' } as const
 
 function Block({ b, onSelect }: { b: ConveyorBlock; onSelect: (id: CaseId) => void }) {
   const px = sizeOf(b.amount_usd)
@@ -35,7 +33,7 @@ function Block({ b, onSelect }: { b: ConveyorBlock; onSelect: (id: CaseId) => vo
       <span className="desk-block-fill" aria-hidden="true" />
       <span className="desk-block-top">
         <span className="desk-block-idx">{String(b.index).padStart(2, '0')}</span>
-        <span className="desk-block-tone">{TONE_WORD[b.tone]}</span>
+        <span className="desk-block-tone">{gateBucket(b.desk)}</span>
       </span>
       <span className="desk-block-usd">{usd(b.amount_usd)}</span>
       {b.multiple !== null && <span className="desk-block-mult">{fmtMultiple(b.multiple)} median</span>}
@@ -69,6 +67,7 @@ export function Conveyor(props: { blocks: ConveyorBlock[]; telemetry: Telemetry;
   const pending = props.blocks.filter((b) => b.side === 'pending')
   const cleared = props.blocks.filter((b) => b.side === 'cleared')
   const t = props.telemetry
+  const agg = aggregateLabel(t)
   return (
     <section className="desk-conveyor" aria-label="Case conveyor">
       <div className="desk-belt">
@@ -108,9 +107,11 @@ export function Conveyor(props: { blocks: ConveyorBlock[]; telemetry: Telemetry;
         </div>
         <div>
           <dt>Rolling 5 bd aggregate</dt>
-          <dd className="desk-tm-num" data-tone={t.rolling_5bd_aggregate_usd >= 50_000 ? 'warn' : undefined}>
+          <dd className="desk-tm-agg" data-testid="telemetry-rolling" data-tone={t.rolling_5bd_aggregate_usd >= 50_000 ? 'warn' : undefined}>
             <span className="desk-tm-dot" aria-hidden="true" />
-            {usd(t.rolling_5bd_aggregate_usd)}
+            <span className="desk-tm-num">{agg.prior}</span>
+            {agg.sim && <span className="desk-tm-sim"> {agg.sim}</span>}
+            <span className="desk-tm-unit"> · {agg.req}</span>
           </dd>
         </div>
         <div>
