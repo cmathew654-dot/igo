@@ -64,6 +64,8 @@ describe('linear overview', () => {
       if (r.due) expect(r.due).toMatch(/^[A-Z][a-z]{2} \d{1,2}$/)
     }
     expect(rows[0].due).not.toBeNull()
+    expect(rows[1].bucket).toBe('HOLD')
+    expect(rows[2].bucket).toBe('HOLD')
     expect(rows[3].bucket).toBe('REVIEW')
   })
 })
@@ -86,7 +88,7 @@ describe('linear overview body', () => {
 
   it('approve bar uses plain step counts and full release date', async () => {
     const c01 = approveBar(cols(await withSignal('C01')), derive(await withSignal('C01')))
-    expect(c01).toMatchObject({ status: 'blocked', text: '4 steps remaining', label: 'Approve Wire' })
+    expect(c01).toMatchObject({ status: 'blocked', text: '3 steps remaining', label: 'Approve Wire' })
     expect(c01.action?.label).toBe('Approve')
     const clean = await withSignal('C04', 'CLEAN')
     expect(approveBar(cols(clean), derive(clean)).text).toBe('1 step remaining')
@@ -102,13 +104,16 @@ describe('linear overview body', () => {
     expect(approveBar(cols(done), derive(done))).toMatchObject({ status: 'released', text: 'Released · Fri Dec 18, 2026', action: null })
   })
 
-  it('deadline plan previews real calendar dates before hold and switches to contextual actions after hold', async () => {
+  it('deadline plan respects earliest-clock-binds (CA 25 bd cap under Dual, 55 bd only under FINRA-only)', async () => {
     const s = await withSignal('C01')
     const before = deadlinePlan(derive(s), cols(s))
     expect(before.applicable).toBe(true)
     expect(before.placed).toBe(false)
     expect(before.placeRow?.cell.id).toBe('finra2165_hold_expiry')
-    expect(before.milestones.map((m) => m.date)).toEqual(['Thu Dec 17', 'Mon Dec 21', 'Mon Jan 11', 'Wed Mar 10'])
+    expect(before.milestones.map((m) => m.date)).toEqual(['Thu Dec 17', 'Mon Dec 21', 'Mon Jan 11', 'Tue Jan 26'])
+
+    const bdOnly = reducer(s, { type: 'SET_REGIME', regime: 'BROKER_DEALER_FINRA' })
+    expect(deadlinePlan(derive(bdOnly), cols(bdOnly)).milestones.map((m) => m.date)).toEqual(['Thu Dec 17', 'Mon Dec 21', 'Mon Jan 11', 'Wed Mar 10'])
 
     const held = ([{ type: 'SET_ROLE', role: 'REGISTERED_PRINCIPAL_24' }, { type: 'PLACE_HOLD', rationale: R }] as const).reduce(reducer, s)
     const after = deadlinePlan(derive(held), cols(held))
@@ -116,6 +121,7 @@ describe('linear overview body', () => {
     expect(after.bindingDate).toBe('Mon Jan 11, 2027')
     expect(after.nextRows.map((r) => r.cell.id)).toContain('ext-internal')
     expect(after.nextRows.map((r) => r.cell.id)).toContain('ext-ca')
+    expect(approveBar(cols(held), derive(held)).needsCco).toBe(true)
 
     const ria = reducer(held, { type: 'SET_REGIME', regime: 'STANDALONE_RIA_CA' })
     const riaPlan = deadlinePlan(derive(ria), cols(ria))

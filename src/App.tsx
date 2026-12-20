@@ -205,6 +205,29 @@ export default function App() {
   const d = state.last_denial
 
   // Pieces both views mount verbatim.
+  const linearFlow = (
+    <div className="lin-flow-only" data-testid="linear-flow">
+      <div className="lin-flow-bar">
+        <span className="lin-h-meta">Transfer &amp; notification path for {v.f.client.display_name}</span>
+        <div className="lin-seg-inline" role="group" aria-label="Flow links">
+          {(['all', 'anomalies'] as const).map((k) => (
+            <button key={k} type="button" className="mode-opt" aria-pressed={filter === k} data-testid={`filter-${k}`} onClick={() => setFilter(k)}>
+              {k === 'all' ? 'All links' : 'Flagged only'}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="desk-flow lin-flow">
+        <FlowPanel
+          graph={buildFlowGraph(v.f, state)}
+          filter={filter}
+          topInset={0}
+          selectedId={linkId}
+          onSelect={(id) => setLinkSel({ case_id: state.case_id, id })}
+        />
+      </div>
+    </div>
+  )
   const shared = {
     v,
     state,
@@ -279,6 +302,7 @@ export default function App() {
       ) : (
         <LinearView
           {...shared}
+          flow={linearFlow}
           columns={columns}
           states={states}
           tab={tab}

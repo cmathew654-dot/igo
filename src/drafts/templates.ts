@@ -172,15 +172,49 @@ function tcScript(ctx: DraftContext): Draft {
   ])
 }
 
+const EVENT_TEXT: Record<string, string> = {
+  THIRD_PARTY_WIRE: 'Third-party wire',
+  FIRST_PARTY_ESCROW_WIRE: 'Escrow wire',
+  ESTATE_DISTRIBUTION_REQUEST: 'Estate distribution request',
+  FULL_ACAT_OUT: 'Full ACAT transfer',
+}
+const CLASS_TEXT: Record<string, string> = {
+  SPECIFIED_ADULT_EXPLOITATION_HOLD: 'Specified-adult exploitation hold',
+  NON_2165_ESTATE_HOLD: 'Estate hold (not FINRA 2165)',
+  ATO_FRAUD_OPS_HOLD: 'Account-takeover ops hold',
+  ADULT_65_PLUS_INFO_ONLY: 'Adult 65+ (informational only)',
+}
+const REGIME_TEXT: Record<string, string> = {
+  DUAL_REG_BD_CA: 'Dual registrant (FINRA BD + CA RIA)',
+  BROKER_DEALER_FINRA: 'FINRA broker-dealer',
+  STANDALONE_RIA_CA: 'Standalone CA RIA',
+}
+const STAGE_TEXT: Record<string, string> = {
+  NONE: 'No hold placed',
+  INITIAL: 'Initial hold active',
+  INTERNAL_EXTENSION: 'Internal review extension',
+  AGENCY_EXTENSION: 'Agency-reported extension',
+  RELEASED: 'Released',
+}
+const OB_TEXT: Record<string, string> = {
+  NOT_TRIGGERED: 'Starts at hold',
+  OPEN: 'Open',
+  DUE_SOON: 'Due soon',
+  MET: 'Done',
+  SUPPRESSED: 'Withheld',
+  EXPIRED: 'Expired',
+}
+const TC_TEXT: Record<string, string> = { PENDING: 'Not yet notified', NOTIFIED: 'Notified', SUPPRESSED: 'Notice withheld' }
+
 function memo(ctx: DraftContext): Draft {
   const { fixture: f, state: s } = ctx
   const sig = s.signal
   const signalLine =
     !sig || sig.status === 'TIMEOUT' || sig.status === 'UNAVAILABLE'
-      ? SIGNAL_UNAVAILABLE
-      : `${sig.provider}; status ${sig.status}; risk band ${sig.risk_band}; explain codes: ${sig.explain_codes.join(', ') || 'none'}`
+      ? 'Identity check unavailable — manual review required'
+      : `Risk band: ${sig.risk_band.toLowerCase()} (phone tenure ${sig.phone_tenure_days ?? '—'}d, email age ${sig.email_age_days ?? '—'}d)`
   const tc = f.trusted_contact
-    ? `${f.trusted_contact.name} (${f.trusted_contact.relationship}): ${s.tc.status}` +
+    ? `${f.trusted_contact.name} (${f.trusted_contact.relationship}): ${TC_TEXT[s.tc.status] ?? s.tc.status}` +
       (s.tc.rationale ? `. Rationale: ${s.tc.rationale}` : '') +
       (s.tc.by ? `. By ${s.tc.by} on business day ${s.tc.sim_bd}` : '')
     : 'No Trusted Contact on file'
@@ -191,10 +225,11 @@ function memo(ctx: DraftContext): Draft {
     'INTERNAL — COMPLIANCE MEMO',
     `Case: ${f.id}, ${f.title}`,
     `Client: ${f.client.display_name}, age ${f.client.ages.join(' / ')}, ${f.client.profile_note}`,
-    `Classification: ${ctx.caseClass}; regime ${s.regime}`,
+    `Classification: ${CLASS_TEXT[ctx.caseClass] ?? ctx.caseClass}`,
+    `Firm regime: ${REGIME_TEXT[s.regime] ?? s.regime}`,
     '',
     'Summary',
-    `  Request received ${formatIsoPT(f.event.requested_at_utc)}: ${f.event.type} of ${usd(f.event.amount_usd)} to ${f.event.counterparty} (${f.event.counterparty_detail}).` +
+    `  Request received ${formatIsoPT(f.event.requested_at_utc)}: ${EVENT_TEXT[f.event.type] ?? f.event.type} of ${usd(f.event.amount_usd)} to ${f.event.counterparty} (${f.event.counterparty_detail}).` +
       (f.event.trailing_12mo_median_disbursement_usd !== null
         ? ` Trailing 12-month median disbursement: ${usd(f.event.trailing_12mo_median_disbursement_usd)}.`
         : ''),
@@ -202,22 +237,21 @@ function memo(ctx: DraftContext): Draft {
     'Red flags',
     ...list(f.red_flags.length ? f.red_flags : ['None recorded']),
     '',
-    'Rule matrix',
-    ...list(ctx.rules.map((r) => `${r.citation} (version ${r.version}): applies to ${r.applies_to.join(', ')}. ${r.summary}`)),
+    'Applicable rules',
+    ...list(ctx.rules.map((r) => `${r.citation}: ${r.summary}`)),
     '',
     'Obligations',
-    ...list(ctx.obligations.length ? ctx.obligations.map((o) => `${o.label} [${o.citation}]: due ${dueText(o)}; status ${o.status}`) : ['None triggered']),
+    ...list(ctx.obligations.length ? ctx.obligations.map((o) => `${o.label} [${o.citation}]: due ${dueText(o)}; ${OB_TEXT[o.status] ?? o.status}`) : ['None triggered']),
     '',
     'Trusted Contact disposition',
     `  ${tc}`,
     '',
-    'Identity signal snapshot',
+    'Identity check',
     `  ${signalLine}`,
     '',
     'Hold',
-    `  Stage ${h.stage}` +
-      (h.basis.length ? `; basis ${h.basis.join(', ')}` : '') +
-      (s.released ? `; released by ${s.released.by} on business day ${s.released.sim_bd}` : ''),
+    `  Status: ${STAGE_TEXT[h.stage] ?? h.stage}` +
+      (s.released ? `; released on ${formatDateInt(addBusinessDays(day0, s.released.sim_bd))}` : ''),
     `  Hold placed: ${bdDate(h.placed_bd)}`,
     `  FINRA expiry: ${bdDate(h.finra_expires_bd)}`,
     `  CA expiry: ${bdDate(h.ca_expires_bd)}`,

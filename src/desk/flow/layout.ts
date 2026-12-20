@@ -53,8 +53,8 @@ export function layout(graph: FlowGraph, w: number, h: number, filter: FlowFilte
   const portrait = h - inset > w * 1.1 && ex > ey
   const raw = (n: FlowNode): Pt => (portrait ? [n.y, n.x] : [n.x, n.y])
 
-  // landscape: t clears the column headers, b clears the dest chip above the bottom-right legend
-  const pad = portrait ? { l: 44, r: Math.max(214, w * 0.55), t: inset + 40, b: 84 } : { l: 100, r: 100, t: inset + 64, b: 176 }
+  // landscape: t clears the column headers, b keeps destination cards clearly above the bottom-right legend
+  const pad = portrait ? { l: 44, r: Math.max(214, w * 0.55), t: inset + 40, b: 84 } : { l: 112, r: 120, t: inset + 64, b: 164 }
   const ceiling = inset + (portrait ? 16 : 40) // arc apexes and link labels stay below this line
   const aw = Math.max(0, w - pad.l - pad.r)
   const ah = Math.max(0, h - pad.t - pad.b)

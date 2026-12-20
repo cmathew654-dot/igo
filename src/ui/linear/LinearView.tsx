@@ -7,11 +7,10 @@ import { Segmented } from '../controls'
 import { ADAPTER_MODES, REGIMES, ROLES } from '../labels'
 import { Drafts } from '../Decision'
 import { Wordmark } from '../Wordmark'
-import { Adapter } from '../AnalyticsRow'
 import { BUCKET_LABEL, caseRow } from './overview'
 import { Overview } from './OverviewPanel'
-import { heatGrid } from './heatmap'
-import { HeatmapSkeleton, ScatterSkeleton } from './Skeletons'
+import { CaseRulesPanel } from './CaseRulesPanel'
+import { ScatterSkeleton } from './Skeletons'
 import { prefersReducedMotion } from '../labels'
 
 /** Counts elapsed ms via rAF while an async identity signal is in flight (2C). */
@@ -34,13 +33,21 @@ function useScanMs(active: boolean): number {
   return ms
 }
 
-// ECharts loads with the Rules tab and Plot with Signals or Flow, never on the Overview's first paint.
-const RuleHeatmap = lazy(() => import('./RuleHeatmap'))
+// Plot loads only on Signals when a case actually has disbursement history.
 const OutlierScatter = lazy(() => import('./OutlierScatter'))
 
-/** "Disbursement outliers": header outside the lazy chunk, so only the plot waits. */
 function Scatter({ v, state, dispatch }: { v: View; state: CaseState; dispatch: Dispatch }) {
   const f = v.f
+  if (f.event.trailing_12mo_median_disbursement_usd === null) {
+    return (
+      <section className="lin-scatter lin-scatter-empty" aria-labelledby="lin-scatter-h">
+        <h3 className="lin-scatter-title" id="lin-scatter-h">
+          Disbursement history
+        </h3>
+        <p className="lin-note">No prior 12-month disbursement history is on file for this account.</p>
+      </section>
+    )
+  }
   const accts = f.structuring ? new Set(f.structuring.transfers.map((t) => t.account)).size : 0
   return (
     <section className="lin-scatter" aria-labelledby="lin-scatter-h">
@@ -48,11 +55,9 @@ function Scatter({ v, state, dispatch }: { v: View; state: CaseState; dispatch: 
         <h3 className="lin-scatter-title" id="lin-scatter-h">
           Disbursement history vs. today
         </h3>
-        {f.event.trailing_12mo_median_disbursement_usd !== null && (
-          <span className="lin-chip lin-scatter-tag" title="Generated from the case's 12-month median; not real history">
-            Sample 12-mo history
-          </span>
-        )}
+        <span className="lin-chip lin-scatter-tag" title="Generated from the case's 12-month median; not real history">
+          Sample 12-mo history
+        </span>
         {f.structuring && (
           <label className="lin-switch lin-scatter-switch" data-testid="structuring-toggle-scatter">
             <input type="checkbox" role="switch" checked={state.structuring_on} onChange={(e) => dispatch({ type: 'TOGGLE_STRUCTURING', on: e.target.checked })} />
@@ -70,6 +75,45 @@ function Scatter({ v, state, dispatch }: { v: View; state: CaseState; dispatch: 
   )
 }
 
+function SignalFacts({ s, isEstate }: { s: CaseState; isEstate: boolean }) {
+  const sig = s.signal
+  if (!sig) return null
+  if (sig.status === 'TIMEOUT' || sig.status === 'UNAVAILABLE') {
+    return (
+      <p className="lin-note lin-sig-warn">
+        The identity provider did not respond. Automated clearance is disabled; complete manual callback review before releasing funds.
+      </p>
+    )
+  }
+  const yn = (b: boolean | null, bad: string, good: string) => (b === null ? 'Not checked' : b ? bad : good)
+  const rows: Array<[string, string, boolean]> = [
+    ['Phone tenure', sig.phone_tenure_days === null ? '—' : `${sig.phone_tenure_days} days`, (sig.phone_tenure_days ?? 999) < 30],
+    ['Email age', sig.email_age_days === null ? '—' : `${sig.email_age_days} days`, (sig.email_age_days ?? 999) < 30],
+    ['Carrier swap', yn(sig.carrier_swap_flag, 'Detected recently', 'None detected'), sig.carrier_swap_flag === true],
+    ['SIM swap', yn(sig.sim_swap_indicator, 'Detected recently', 'None detected'), sig.sim_swap_indicator === true],
+    ['VoIP line', yn(sig.voip_flag, 'Yes (virtual line)', 'No'), sig.voip_flag === true],
+    ['Location mismatch', yn(sig.device_geo_mismatch, 'Mismatch flagged', 'Normal'), sig.device_geo_mismatch === true],
+    ['Payee entity match', sig.beneficiary_entity_match === null ? 'Not checked' : sig.beneficiary_entity_match ? 'Matches client' : 'No match on file', sig.beneficiary_entity_match === false],
+  ]
+  return (
+    <section className="lin-sig-checks" aria-label="Identity fields checked">
+      {isEstate && (
+        <p className="lin-note lin-sig-estate">
+          Checks the claimant&apos;s phone and email only — does not verify death certificates, wills, or beneficiary authority.
+        </p>
+      )}
+      <dl className="lin-sig-grid">
+        {rows.map(([k, val, flag]) => (
+          <div key={k} data-flag={flag || undefined}>
+            <dt>{k}</dt>
+            <dd>{val}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  )
+}
+
 export type LinearTab = 'overview' | 'activity' | 'signals' | 'flow' | 'rules' | 'drafts'
 export const LINEAR_TABS: Array<[LinearTab, string]> = [
   ['overview', 'Overview'],
@@ -82,7 +126,7 @@ export const LINEAR_TABS: Array<[LinearTab, string]> = [
 
 export type Mode = 'linear' | 'cockpit'
 
-/** `Linear | Cockpit` pill pair, shown in both views' headers. */
+/** `Linear | Cockpit` pill pair, shown in Cockpit's header. */
 export function ModeToggle({ mode, onMode }: { mode: Mode; onMode: (m: Mode) => void }) {
   return (
     <div className="mode-toggle" role="group" aria-label="Workbench mode (M)" title="Workbench mode · M">
@@ -95,13 +139,13 @@ export function ModeToggle({ mode, onMode }: { mode: Mode; onMode: (m: Mode) => 
   )
 }
 
-const TONE_WASH ={ danger: 'error', warn: 'warning', ok: 'success' } as const
+const TONE_WASH = { danger: 'error', warn: 'warning', ok: 'success' } as const
 const narrow = () => window.matchMedia('(max-width: 1023px)').matches
 
 export interface LinearProps {
   v: View
   state: CaseState
-  states: Record<CaseId, CaseState> // every case, unvisited ones from their initial state
+  states: Record<CaseId, CaseState>
   dispatch: Dispatch
   blocks: ConveyorBlock[]
   telemetry: Telemetry
@@ -135,7 +179,6 @@ export function LinearView(p: LinearProps) {
   const [rule, setRule] = useState<{ x: number; w: number }>({ x: 0, w: 0 })
   const scanMs = useScanMs(state.signal === null)
 
-  // Measure the active tab button so the 3C accent rule glides smoothly across resize & switches.
   useLayoutEffect(() => {
     const bar = tabs.current
     if (!bar) return
@@ -150,16 +193,10 @@ export function LinearView(p: LinearProps) {
   }, [p.tab])
 
   return (
-    <div className="lin" data-settle={p.settle} data-drawer={drawer} aria-hidden={p.hidden || undefined} data-testid="linear-shell">
-      <nav className="lin-rail" aria-label="Workbench">
+    <div className="lin lin-no-rail" data-settle={p.settle} data-drawer={drawer} aria-hidden={p.hidden || undefined} data-testid="linear-shell">
+      <nav className="lin-rail lin-rail-narrow" aria-label="Case queue">
         <button type="button" className="lin-rail-btn" aria-label="Case queue" title="Case queue" data-testid="rail-queue" aria-expanded={drawer} onClick={openQueue}>
           <Inbox size={18} strokeWidth={1.75} aria-hidden="true" />
-        </button>
-        <button type="button" className="lin-rail-btn" aria-label="Export packet (E)" title="Export packet · E" onClick={p.onExport}>
-          <FileDown size={18} strokeWidth={1.75} aria-hidden="true" />
-        </button>
-        <button type="button" className="lin-rail-btn" aria-label="Command palette (Ctrl or ⌘ K)" title="Command palette · ⌘K" onClick={p.onPalette}>
-          <Command size={18} strokeWidth={1.75} aria-hidden="true" />
         </button>
       </nav>
 
@@ -279,76 +316,56 @@ export function LinearView(p: LinearProps) {
               {label}
             </button>
           ))}
-          <span
-            className="lin-tab-rule"
-            aria-hidden="true"
-            style={{ width: `${rule.w}px`, transform: `translateX(${rule.x}px)` }}
-          />
+          <span className="lin-tab-rule" aria-hidden="true" style={{ width: `${rule.w}px`, transform: `translateX(${rule.x}px)` }} />
         </div>
 
         <div className="lin-panel" id="lin-panel" role="tabpanel" aria-labelledby={`lin-tab-${p.tab}`} data-tab={p.tab}>
           <div className="lin-tab-stage" key={p.tab}>
-          {p.tab === 'overview' && <Overview key={v.f.id} v={v} dispatch={dispatch} telemetry={p.telemetry} columns={p.columns} />}
-          {p.tab === 'activity' && <div className="lin-wide">{p.ledgerRail}</div>}
-          {p.tab === 'signals' && (
-            <div className="lin-doc lin-signals" data-testid="signals">
-              <h2 className="lin-h2">Identity check</h2>
-              <Segmented
-                name="adapter"
-                legend="Simulated identity provider"
-                className="lin-seg"
-                value={state.adapter_mode}
-                options={ADAPTER_MODES}
-                onChange={(mode) => dispatch({ type: 'SET_ADAPTER_MODE', mode })}
-                testid={(m) => `adapter-${m}`}
-              />
-              <p className="lin-sig-status-row">
-                <span className="lin-sig-status lin-num" data-testid="signal-status" data-scan={state.signal === null || undefined}>
-                  {state.signal
-                    ? state.signal.status === 'TIMEOUT' || state.signal.status === 'UNAVAILABLE'
-                      ? `Timed out · ${state.signal.latency_ms} ms · manual review required`
-                      : `${state.signal.risk_band === 'HIGH' ? 'High risk flagged' : state.signal.risk_band === 'LOW' ? 'Low risk — clear' : `${state.signal.risk_band} risk`} · ${state.signal.latency_ms} ms`
-                    : `Checking identity (${state.adapter_mode.toLowerCase()})…`}
-                </span>
-                {state.signal === null && (
-                  <span className="lin-scan-ms lin-num" aria-hidden="true">
-                    {scanMs} ms
+            {p.tab === 'overview' && <Overview key={v.f.id} v={v} dispatch={dispatch} telemetry={p.telemetry} columns={p.columns} />}
+            {p.tab === 'activity' && <div className="lin-wide">{p.ledgerRail}</div>}
+            {p.tab === 'signals' && (
+              <div className="lin-doc lin-signals" data-testid="signals">
+                <h2 className="lin-h2">Identity check</h2>
+                <Segmented
+                  name="adapter"
+                  legend="Simulated identity provider"
+                  className="lin-seg"
+                  value={state.adapter_mode}
+                  options={ADAPTER_MODES}
+                  onChange={(mode) => dispatch({ type: 'SET_ADAPTER_MODE', mode })}
+                  testid={(m) => `adapter-${m}`}
+                />
+                <p className="lin-sig-status-row">
+                  <span className="lin-sig-status lin-num" data-testid="signal-status" data-scan={state.signal === null || undefined}>
+                    {state.signal
+                      ? state.signal.status === 'TIMEOUT' || state.signal.status === 'UNAVAILABLE'
+                        ? `Offline · timed out (${state.signal.latency_ms} ms)`
+                        : `${state.signal.risk_band === 'HIGH' ? 'High risk flagged' : state.signal.risk_band === 'LOW' ? 'Low risk' : `${state.signal.risk_band} risk`} · ${state.signal.latency_ms} ms · Online`
+                      : `Checking identity (${state.adapter_mode.toLowerCase()})…`}
                   </span>
-                )}
-              </p>
-              <Scatter v={v} state={state} dispatch={dispatch} />
-              <Adapter s={state} />
-              <details className="lin-raw">
-                <summary>Technical response (raw JSON)</summary>
-                <pre className="lin-json" data-testid="signal-json" tabIndex={0} aria-label="Signal response JSON">
-                  {JSON.stringify(state.signal, null, 2)}
-                </pre>
-              </details>
-            </div>
-          )}
-          {p.tab === 'flow' && (
-            <div className="lin-flow-wrap">
-              <Scatter v={v} state={state} dispatch={dispatch} />
-              <div className="desk-flow lin-flow">{p.flow}</div>
-            </div>
-          )}
-          {p.tab === 'rules' && (
-            <div className="lin-wide lin-rules">
-              <Suspense fallback={<HeatmapSkeleton />}>
-                <RuleHeatmap rows={heatGrid(p.states, state.case_id, p.columns)} selected={p.cellSel} onPick={p.onPickCell} />
-              </Suspense>
-              {p.detail}
-              <details className="lin-raw lin-matrix-fold" data-testid="rules-matrix-fold">
-                <summary>Show full rule matrix</summary>
-                {p.matrix}
-              </details>
-            </div>
-          )}
-          {p.tab === 'drafts' && (
-            <div className="lin-wide lin-drafts">
-              <Drafts v={v} />
-            </div>
-          )}
+                  {state.signal === null && (
+                    <span className="lin-scan-ms lin-num" aria-hidden="true">
+                      {scanMs} ms
+                    </span>
+                  )}
+                </p>
+                <SignalFacts s={state} isEstate={v.cls === 'NON_2165_ESTATE_HOLD'} />
+                <Scatter v={v} state={state} dispatch={dispatch} />
+                <details className="lin-raw">
+                  <summary>Technical response (raw JSON)</summary>
+                  <pre className="lin-json" data-testid="signal-json" tabIndex={0} aria-label="Signal response JSON">
+                    {JSON.stringify(state.signal, null, 2)}
+                  </pre>
+                </details>
+              </div>
+            )}
+            {p.tab === 'flow' && <div className="lin-flow-wrap">{p.flow}</div>}
+            {p.tab === 'rules' && <CaseRulesPanel v={v} dispatch={dispatch} />}
+            {p.tab === 'drafts' && (
+              <div className="lin-wide lin-drafts">
+                <Drafts v={v} />
+              </div>
+            )}
           </div>
         </div>
 

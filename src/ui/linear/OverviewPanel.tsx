@@ -31,10 +31,13 @@ export function Overview({ v, dispatch, telemetry, columns }: { v: View; dispatc
     )
 
   const changed = f.delta.filter((d) => d.changed)
+  const unchanged = f.delta.filter((d) => !d.changed)
   const agg = structuringAggregate(f, s)
   const plan = deadlinePlan(v, columns)
   const checks = checklist(columns)
   const bar = approveBar(columns, v)
+  const totalReq = checks.length + (bar.needsCco ? 1 : 0)
+  const doneReq = checks.filter((r) => r.cell.state === 'CLEARED').length
 
   const maxSpan = plan.milestones.length ? Math.max(plan.milestones[plan.milestones.length - 1].bd, 15) : 15
   const progressPct = plan.placed ? Math.min(100, Math.max(0, (s.scrub_bd / maxSpan) * 100)) : 0
@@ -63,7 +66,7 @@ export function Overview({ v, dispatch, telemetry, columns }: { v: View; dispatc
 
       <section className="lin-sec" aria-labelledby="ov-diff-h">
         <h3 className="lin-h" id="ov-diff-h">
-          What changed <span className="lin-h-meta">{changed.length} of {f.delta.length} details</span>
+          What changed <span className="lin-h-meta">{changed.length} change{changed.length === 1 ? '' : 's'}</span>
         </h3>
         <table className="lin-diff" data-testid="diff">
           <thead>
@@ -89,6 +92,19 @@ export function Overview({ v, dispatch, telemetry, columns }: { v: View; dispatc
             ))}
           </tbody>
         </table>
+        {unchanged.length > 0 && (
+          <details className="lin-raw lin-unchanged">
+            <summary>{unchanged.length} unchanged detail{unchanged.length === 1 ? '' : 's'}</summary>
+            <ul className="lin-unchanged-list">
+              {unchanged.map((d) => (
+                <li key={d.field}>
+                  <span>{d.field}</span>
+                  <span className="lin-h-meta">{d.requested}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
         {f.structuring && (
           <div className="lin-struct-box">
             <label className="lin-switch" data-testid="structuring-toggle">
@@ -121,6 +137,19 @@ export function Overview({ v, dispatch, telemetry, columns }: { v: View; dispatc
                     ))}
                   </tbody>
                 </table>
+        {unchanged.length > 0 && (
+          <details className="lin-raw lin-unchanged">
+            <summary>{unchanged.length} unchanged detail{unchanged.length === 1 ? '' : 's'}</summary>
+            <ul className="lin-unchanged-list">
+              {unchanged.map((d) => (
+                <li key={d.field}>
+                  <span>{d.field}</span>
+                  <span className="lin-h-meta">{d.requested}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
                 <p className="lin-struct-note">
                   <strong>{usd(agg.aggregate_usd)}</strong> prior + <strong>{usd(f.event.amount_usd)}</strong> today ={' '}
                   <strong>{usd(agg.aggregate_usd + f.event.amount_usd)}</strong> total across {agg.account_count} accounts. Every prior transfer stayed under the{' '}
@@ -244,27 +273,78 @@ export function Overview({ v, dispatch, telemetry, columns }: { v: View; dispatc
         <h3 className="lin-h" id="ov-req-h">
           Before you can release{' '}
           <span className="lin-h-meta lin-num">
-            {checks.filter((r) => r.cell.state === 'CLEARED').length} of {checks.length} done
+            {doneReq} of {totalReq} done
           </span>
         </h3>
         <ul className="lin-checks">
-          {checks.map((r) => (
-            <li key={r.cell.id} data-testid={`check-${r.cell.id}`} data-state={r.cell.state}>
-              <button type="button" className="lin-check-row" aria-expanded={open === r.cell.id} onClick={() => toggle(r.cell.id)}>
-                <span className="lin-check" data-on={r.cell.state === 'CLEARED'} aria-hidden="true">
+          {checks.map((r) => {
+            const interactive = r.cell.actions.length > 0
+            return (
+              <li key={r.cell.id} data-testid={`check-${r.cell.id}`} data-state={r.cell.state}>
+                {interactive ? (
+                  <button type="button" className="lin-check-row" aria-expanded={open === r.cell.id} onClick={() => toggle(r.cell.id)}>
+                    <span className="lin-check" data-on={r.cell.state === 'CLEARED'} aria-hidden="true">
+                      <svg viewBox="0 0 14 14" width="14" height="14">
+                        <path d="M3.5 7.2 6 9.6l4.5-5" />
+                      </svg>
+                    </span>
+                    <span className="lin-check-label">{r.label}</span>
+                    <span className="lin-check-sub">{r.cell.sub}</span>
+                    <span className="lin-check-state" data-wash={r.wash ?? undefined}>
+                      {STATE_PLAIN[r.cell.state]}
+                    </span>
+                  </button>
+                ) : (
+                  <div className="lin-check-row lin-check-static">
+                    <span className="lin-check" data-on={r.cell.state === 'CLEARED'} aria-hidden="true">
+                      <svg viewBox="0 0 14 14" width="14" height="14">
+                        <path d="M3.5 7.2 6 9.6l4.5-5" />
+                      </svg>
+                    </span>
+                    <span className="lin-check-label">{r.label}</span>
+                    <span className="lin-check-sub">{r.cell.sub}</span>
+                    <span className="lin-check-state" data-wash={r.wash ?? undefined}>
+                      {STATE_PLAIN[r.cell.state]}
+                    </span>
+                  </div>
+                )}
+                {interactive && actions(r)}
+              </li>
+            )
+          })}
+          {bar.needsCco && (
+            <li data-testid="check-cco-escalation" data-state="BLOCKED">
+              <div className="lin-check-row lin-check-static">
+                <span className="lin-check" data-on="false" aria-hidden="true">
                   <svg viewBox="0 0 14 14" width="14" height="14">
                     <path d="M3.5 7.2 6 9.6l4.5-5" />
                   </svg>
                 </span>
-                <span className="lin-check-label">{r.label}</span>
-                <span className="lin-check-sub">{r.cell.sub}</span>
-                <span className="lin-check-state" data-wash={r.wash ?? undefined}>
-                  {STATE_PLAIN[r.cell.state]}
-                </span>
-              </button>
-              {actions(r)}
+                <span className="lin-check-label">CCO escalation before release</span>
+                <span className="lin-check-sub">Required while a statutory hold is active</span>
+                {s.role === 'CCO_COMPLIANCE' ? (
+                  <button
+                    type="button"
+                    className="btn btn-quiet lin-cco-btn"
+                    data-testid="btn-cco-escalate"
+                    onClick={() =>
+                      dispatch({
+                        type: 'CCO_ESCALATE',
+                        rationale: `CCO reviewed active statutory hold on ${f.id} (${f.client.display_name}).`,
+                        rationale_source: 'SUGGESTED',
+                      })
+                    }
+                  >
+                    Escalate to CCO
+                  </button>
+                ) : (
+                  <span className="lin-check-state" data-wash="error">
+                    CCO role
+                  </span>
+                )}
+              </div>
             </li>
-          ))}
+          )}
         </ul>
       </section>
 

@@ -130,14 +130,13 @@ describe('drafts', () => {
     expect(d.body).toContain('Binding expiry: Mon Jan 4, 2027 (business day 10)')
   })
 
-  it('memo carries red flags, rule matrix, obligations and the signal snapshot or the unavailable marker', () => {
+  it('memo carries red flags, applicable rules, obligations and plain-English identity/hold status', () => {
     const d = renderDraft('COMPLIANCE_MEMO', ctx('SPECIFIED_ADULT_EXPLOITATION_HOLD'))
     expect(d.body).toContain('Counterparty entity is 21 days old')
-    expect(d.body).toContain('FINRA Rule 2165 (version 2022-03-17)')
+    expect(d.body).toContain('FINRA Rule 2165:')
     expect(d.body).toContain('Fri Dec 18, 2026')
-    expect(d.body).toContain('R_PHONE_NEW')
-    expect(d.body).toContain('INITIAL')
+    expect(d.body).toContain('Initial hold active')
     const off = renderDraft('COMPLIANCE_MEMO', ctx('SPECIFIED_ADULT_EXPLOITATION_HOLD', { state: state({ signal: null }) }))
-    expect(off.body).toContain('IDENTITY_SIGNAL_UNAVAILABLE — MANUAL_REVIEW_REQUIRED')
+    expect(off.body).toContain('Identity check unavailable — manual review required')
   })
 })

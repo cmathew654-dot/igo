@@ -1742,3 +1742,232 @@
     width: auto;
   }
 }
+
+/* ===== Audit cleanup: no duplicate rail on desktop, single-case Rules, Signal facts, clean Flow bar ===== */
+@media (min-width: 1024px) {
+  .lin.lin-no-rail {
+    grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  }
+  .lin.lin-no-rail .lin-rail-narrow {
+    display: none;
+  }
+}
+.lin-check-static {
+  cursor: default;
+}
+.lin-check-static:hover .lin-check-label {
+  color: var(--ink);
+}
+.lin-cco-btn {
+  grid-area: state;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  border-color: var(--border-solid);
+}
+.lin-unchanged {
+  margin-top: 10px;
+}
+.lin-unchanged-list {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+.lin-unchanged-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border-faint-thin);
+  color: var(--ink-2);
+}
+
+/* Single-case Rules panel */
+.lin-rules-sub {
+  margin-top: -12px;
+}
+.lin-rule-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lin-rule-card {
+  padding: 14px 16px;
+  border: 1px solid var(--border-thin);
+  border-radius: var(--radius-8);
+  background: var(--bg-backdrop);
+}
+.lin-rule-list-muted {
+  margin-top: 10px;
+}
+.lin-rule-muted {
+  opacity: 0.78;
+}
+.lin-rule-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.lin-rule-cite {
+  font-size: 13px;
+  font-weight: var(--font-weight-semibold);
+  color: var(--ink);
+}
+.lin-rule-title {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.lin-rule-why {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+.lin-rule-summary {
+  margin-top: 6px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+.lin-rule-link {
+  color: var(--info-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.lin-rule-ack {
+  flex: none;
+  height: 28px;
+  padding: 0 12px;
+  border-color: var(--border-solid);
+  font-size: 12px;
+}
+.lin-rule-badge {
+  flex: none;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--success-border);
+  border-radius: var(--radius-pill);
+  background: var(--success-bg);
+  color: var(--success-text);
+  font-size: 12px;
+  font-weight: var(--font-weight-medium);
+}
+.lin-rule-obs {
+  margin: 10px 0 0;
+  padding: 8px 0 0;
+  list-style: none;
+  border-top: 1px solid var(--border-faint-thin);
+  display: grid;
+  gap: 6px;
+  font-size: 12.5px;
+}
+.lin-rule-obs li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--ink-2);
+}
+.lin-rule-due {
+  flex: none;
+  color: var(--ink-muted);
+}
+
+/* Signals structured facts grid */
+.lin-sig-checks {
+  margin-top: 16px;
+}
+.lin-sig-estate {
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-6);
+  background: var(--warning-bg);
+  color: var(--warning-text);
+}
+.lin-sig-warn {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--error-border);
+  border-radius: var(--radius-6);
+  background: var(--error-bg);
+  color: var(--error-text);
+}
+.lin-sig-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px;
+}
+.lin-sig-grid > div {
+  padding: 10px 12px;
+  border: 1px solid var(--border-faint-thin);
+  border-radius: var(--radius-6);
+  background: var(--bg-backdrop);
+}
+.lin-sig-grid > div[data-flag='true'] {
+  border-color: var(--error-border);
+  background: var(--error-bg);
+}
+.lin-sig-grid dt {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+.lin-sig-grid dd {
+  margin: 3px 0 0;
+  font-size: 13px;
+  font-weight: var(--font-weight-medium);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.lin-sig-grid > div[data-flag='true'] dd {
+  color: var(--error-text);
+}
+.lin-scatter-empty {
+  padding: 12px 14px;
+  border: 1px solid var(--border-faint-thin);
+  border-radius: var(--radius-8);
+  background: var(--bg-backdrop);
+}
+.lin-scatter-empty .lin-note {
+  margin-top: 4px;
+}
+
+/* Flow tab: single clean diagram with link filter only */
+.lin-flow-only {
+  max-width: 1120px;
+  margin: 0 auto;
+  display: grid;
+  gap: 10px;
+}
+.lin-flow-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.lin-seg-inline {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--border-thin);
+  border-radius: var(--radius-pill);
+  background: var(--bg-backdrop);
+}
+.lin-seg-inline .mode-opt {
+  height: 26px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+}
+.lin-flow-only .lin-flow.desk-flow {
+  height: max(500px, calc(100dvh - 220px));
+}
+.lin-drafts .draft-body {
+  max-height: none;
+}

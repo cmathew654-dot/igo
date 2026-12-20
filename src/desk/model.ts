@@ -482,32 +482,30 @@ export function buildFlowGraph(f: CaseFixture, s: CaseState): FlowGraph {
   const tenure = s.signal?.phone_tenure_days ?? null
   const entityAge = f.signal_request.counterparty_entity_age_days
   // money runs top-left to bottom-right so the chain spans the panel's height, not one line across it
-  const yDest = 1
-  const yDelta = f.trusted_contact ? 0.36 : 0.5
+  // Money flows directly Client → Account changes → Destination; Trusted Contact branches off to the side (zero account authority).
+  const hasTc = f.trusted_contact !== null
   const nodes: FlowNode[] = [
     {
       id: 'client', kind: 'client', label: `${c.display_name}, ${c.ages.join(' / ')}`,
-      sub: c.deceased_days_ago !== null ? `deceased ${c.deceased_days_ago}d ago` : c.profile_note, x: 0, y: 0, tone: sigTone,
+      sub: c.deceased_days_ago !== null ? `deceased ${c.deceased_days_ago}d ago` : c.profile_note, x: 0, y: hasTc ? 0.52 : 0.45, tone: sigTone,
       stats: [{ k: 'Age', v: c.ages.join('/') }, { k: 'AUM', v: `$${(c.household_aum_usd / 1e6).toFixed(1)}M` }],
     },
     {
-      id: 'delta', kind: 'delta', label: deltaSummary(f), sub: `${changed.length} of ${f.delta.length} fields changed`, x: 1, y: yDelta, tone: deltaTone,
+      id: 'delta', kind: 'delta', label: deltaSummary(f), sub: `${changed.length} of ${f.delta.length} fields changed`, x: 1, y: hasTc ? 0.52 : 0.45, tone: deltaTone,
       stats: [{ k: 'Phone', v: tenure === null ? '—' : `${tenure}d` }, { k: 'Changed', v: `${changed.length}/${f.delta.length}` }],
     },
   ]
   const links: FlowLink[] = [link('client-delta', 'client', 'delta', sigTone, 1, s.signal ? `Identity: ${s.signal.risk_band.toLowerCase()} risk` : 'Checking identity…')]
-  let moneyFrom = 'delta'
   if (f.trusted_contact) {
     const tc = f.trusted_contact
     nodes.push({
-      id: 'tc', kind: 'trusted_contact', label: tc.name, sub: `${tc.relationship} · on file ${tc.on_file_year}`, x: 2, y: 0.68, tone: tcTone,
+      id: 'tc', kind: 'trusted_contact', label: tc.name, sub: `${tc.relationship} · notice only (no account access)`, x: 2, y: 0.05, tone: tcTone,
       stats: [{ k: 'On file', v: `${Number(f.event.requested_at_utc.slice(0, 4)) - tc.on_file_year}y` }, { k: 'Notice', v: s.tc.status.toLowerCase() }],
     })
     links.push(link('delta-tc', 'delta', 'tc', tcTone, 1, `${tc.relationship} notice ${s.tc.status.toLowerCase()}`))
-    moneyFrom = 'tc'
   }
   nodes.push({
-    id: 'dest', kind: 'destination', label: f.event.counterparty, sub: f.event.counterparty_detail, x: 3, y: yDest, tone: moneyTone,
+    id: 'dest', kind: 'destination', label: f.event.counterparty, sub: f.event.counterparty_detail, x: hasTc ? 3 : 2, y: hasTc ? 0.72 : 0.45, tone: moneyTone,
     stats: [{ k: 'Entity', v: entityAge === null ? '—' : `${entityAge}d` }, { k: '× med', v: multiple ? fmtMultiple(multiple) : '—' }],
   })
 
@@ -515,12 +513,12 @@ export function buildFlowGraph(f: CaseFixture, s: CaseState): FlowGraph {
   const median = f.event.trailing_12mo_median_disbursement_usd
   if (agg) {
     agg.transfers.forEach((tr, idx) =>
-      links.push(link(`money-${idx + 1}`, moneyFrom, 'dest', moneyTone, median ? tr.amount_usd / median : 1, `${tr.account} · ${tr.rail} · ${usd(tr.amount_usd)}`)),
+      links.push(link(`money-${idx + 1}`, 'delta', 'dest', moneyTone, median ? tr.amount_usd / median : 1, `${tr.account} · ${tr.rail} · ${usd(tr.amount_usd)}`)),
     )
   } else {
-    links.push(link('money', moneyFrom, 'dest', moneyTone, multiple ?? 1, multiple ? `${usd(f.event.amount_usd)} · ${fmtMultiple(multiple)}` : usd(f.event.amount_usd)))
+    links.push(link('money', 'delta', 'dest', moneyTone, multiple ?? 1, multiple ? `${usd(f.event.amount_usd)} · ${fmtMultiple(multiple)}` : usd(f.event.amount_usd)))
   }
-  return { nodes, links, columns: ['Client', 'Account changes', 'Trusted contact', 'Destination'] }
+  return { nodes, links, columns: hasTc ? ['Client', 'Account changes', 'Notice (side)', 'Destination'] : ['Client', 'Account changes', 'Destination'] }
 }
 
 /** Break opportunities after underscores so state tokens wrap at a word, not mid-letter. */

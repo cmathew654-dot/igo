@@ -126,16 +126,21 @@ export interface CaseRow {
 
 const HOLD_RUNNING: Array<CaseState['hold']['stage']> = ['INITIAL', 'INTERNAL_EXTENSION', 'AGENCY_EXTENSION']
 
-/** Sidebar row for one case, from the same conveyor block the cockpit draws. */
+/** Sidebar row for one case: classifies from known case facts even before a user clicks it, so severity never jumps on click. */
 export function caseRow(b: ConveyorBlock, s: CaseState): CaseRow {
+  const f = CASES[b.case_id]
   const running = HOLD_RUNNING.includes(s.hold.stage) && s.hold.expires_bd !== null
+  const staticHold =
+    b.desk === 'INTAKE' && (f.exploitation_suspected || f.client.deceased_days_ago !== null || f.delta.some((d) => d.severity === 'HOLD'))
+  const bucket: GateBucket = staticHold ? 'HOLD' : gateBucket(b.desk)
+  const tone: ConveyorBlock['tone'] = bucket === 'HOLD' || bucket === 'EXPIRED' ? 'danger' : bucket === 'CLEAR' ? 'ok' : 'warn'
   return {
     id: b.case_id,
-    client: CASES[b.case_id].client.display_name,
+    client: f.client.display_name,
     amount: usdCompact(b.amount_usd),
-    tone: b.tone,
+    tone,
     active: b.active,
-    bucket: gateBucket(b.desk),
+    bucket,
     // 'Thu Dec 17, 2026' -> 'Dec 17': the row has room for month and day only
     due: running ? derive(s).dateOfBd(s.hold.expires_bd!).replace(/^\w+ /, '').replace(/, \d{4}$/, '') : null,
   }
@@ -176,8 +181,49 @@ const row = (cell: MatrixCell): CellRow => ({
   quiet: cell.state === 'N/A_REGIME' || cell.state === 'EXEMPT',
 })
 
-/** Requirements checklist: one row per Release Gate cell; the release cell itself is the Approve bar. */
-export const checklist = (cols: MatrixColumn[]): CellRow[] => cellsOf(cols, 'release').filter((c) => c.id !== 'approve').map(row)
+/** Requirements checklist: human action items + CCO escalation during a statutory hold + system checks only when actually broken. */
+export const checklist = (cols: MatrixColumn[]): CellRow[] =>
+  cellsOf(cols, 'release')
+    .filter((c) => c.id !== 'approve')
+    .map(row)
+
+export interface ApproveBar {
+  status: 'blocked' | 'ready' | 'released'
+  text: string // '4 steps remaining' · 'Ready to approve' · 'Released · Fri Dec 18, 2026'
+  why: string // the release cell's blocker list, '' unless blocked
+  label: string
+  needsCco: boolean
+  action: CellAction | null
+}
+
+/** The sticky Approve bar count matches the exact incomplete actionable requirements above (single source of truth). */
+export function approveBar(cols: MatrixColumn[], v: View): ApproveBar {
+  const cell = cellsOf(cols, 'release').find((c) => c.id === 'approve')!
+  const status = cell.state === 'CLEARED' ? 'released' : cell.state === 'BLOCKED' ? 'blocked' : 'ready'
+  const items = checklist(cols)
+  const openCount = items.filter((r) => r.cell.state !== 'CLEARED').length
+  const needsCco =
+    ['INITIAL', 'INTERNAL_EXTENSION', 'AGENCY_EXTENSION'].includes(v.s.hold.stage) &&
+    (v.s.hold.basis.includes('FINRA_2165') || v.s.hold.basis.includes('CA_WIC_15630_2')) &&
+    v.s.cco_escalated_bd === null
+  const remaining = openCount + (needsCco ? 1 : 0)
+  const text =
+    status === 'blocked'
+      ? `${remaining} step${remaining === 1 ? '' : 's'} remaining`
+      : status === 'ready'
+        ? 'Ready to approve'
+        : v.s.released
+          ? `Released · ${v.dateOfBd(v.s.released.sim_bd)}`
+          : 'Released'
+  return {
+    status,
+    text,
+    why: status === 'blocked' ? cell.why.replace(/^Blocked: /, '') : '',
+    label: NOUN[v.f.event.type] === 'wire' ? 'Approve Wire' : v.f.release_label,
+    needsCco,
+    action: cell.actions.find((a) => a.steps[a.steps.length - 1].type === 'APPROVE_RELEASE') ?? null,
+  }
+}
 
 /** Hold placement + extension actions (all real matrix cells). */
 export const clockCells = (cols: MatrixColumn[]): CellRow[] => [...cellsOf(cols, 'hold'), ...cellsOf(cols, 'ext')].map(row)
@@ -267,7 +313,9 @@ export function deadlinePlan(v: View, cols: MatrixColumn[]): DeadlinePlan {
     },
   ]
 
-  const endBd = bindingBd ?? (rails.finra ? base + 55 : base + 25)
+  // Earliest clock binds: under Dual (BD + CA), CA caps at 25 bd even if FINRA would allow 55 bd after agency report.
+  const bindingMaxBd = rails.ca ? base + 25 : base + 55
+  const endBd = bindingBd ?? bindingMaxBd
   if (placed && bindingBd !== null && bindingBd > base + 15) {
     milestones.push({
       id: 'extended',
@@ -280,7 +328,7 @@ export function deadlinePlan(v: View, cols: MatrixColumn[]): DeadlinePlan {
   } else if (!placed) {
     milestones.push({
       id: 'extended',
-      label: rails.finra ? 'Max w/ agency ext (55 bd)' : 'Max w/ agency ext (25 bd)',
+      label: rails.finra && rails.ca ? 'Max w/ agency ext (CA 25 bd cap)' : rails.finra ? 'Max w/ agency ext (55 bd)' : 'Max w/ agency ext (25 bd)',
       date: shortDay(v.dateOfBd(endBd)),
       bd: endBd,
       done: false,
@@ -290,7 +338,7 @@ export function deadlinePlan(v: View, cols: MatrixColumn[]): DeadlinePlan {
 
   const extSummary =
     rails.finra && rails.ca
-      ? `Extensions: +10 bd internal review to ${v.dateOfBd(base + 25)} (FINRA) · CA delay only extends to ${v.dateOfBd(base + 25)} if APS, law enforcement, or DFPI requests it · FINRA max with agency report: ${v.dateOfBd(base + 55)}.`
+      ? `Earliest clock binds: CA delays cap at ${v.dateOfBd(base + 25)} (25 bd, only if APS, law enforcement, or DFPI asks). FINRA alone allows up to ${v.dateOfBd(base + 55)} (55 bd) after an agency report.`
       : rails.finra
         ? `Extensions: +10 bd internal review to ${v.dateOfBd(base + 25)} · +30 bd after agency report to ${v.dateOfBd(base + 55)}.`
         : `California RIA rule: no self-extension. Only APS, law enforcement, or DFPI can request an extension to ${v.dateOfBd(base + 25)}.`
@@ -309,31 +357,4 @@ export function deadlinePlan(v: View, cols: MatrixColumn[]): DeadlinePlan {
   }
 }
 
-export interface ApproveBar {
-  status: 'blocked' | 'ready' | 'released'
-  text: string // '4 steps remaining' · 'Ready to approve' · 'Released · Thu Dec 17, 2026'
-  why: string // the release cell's blocker list, '' unless blocked
-  label: string
-  action: CellAction | null
-}
-/** The sticky Approve bar, read off the release cell: its blocker count, its state and its approve action. */
-export function approveBar(cols: MatrixColumn[], v: View): ApproveBar {
-  const cell = cellsOf(cols, 'release').find((c) => c.id === 'approve')!
-  const status = cell.state === 'CLEARED' ? 'released' : cell.state === 'BLOCKED' ? 'blocked' : 'ready'
-  const n = v.gate.blockers.length || 1
-  const text =
-    status === 'blocked'
-      ? `${n} step${n === 1 ? '' : 's'} remaining`
-      : status === 'ready'
-        ? 'Ready to approve'
-        : v.s.released
-          ? `Released · ${v.dateOfBd(v.s.released.sim_bd)}`
-          : 'Released'
-  return {
-    status,
-    text,
-    why: status === 'blocked' ? cell.why.replace(/^Blocked: /, '') : '',
-    label: NOUN[v.f.event.type] === 'wire' ? 'Approve Wire' : v.f.release_label,
-    action: cell.actions.find((a) => a.steps[a.steps.length - 1].type === 'APPROVE_RELEASE') ?? null,
-  }
-}
+

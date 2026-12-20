@@ -219,7 +219,7 @@ test.describe('linear hygiene', () => {
       console.log(`[contrast] ${info.project.name} linear-${tab} checked=${all.length} worst=${JSON.stringify(all[0])}`)
       mkdirSync(OUT, { recursive: true })
       await page.screenshot({ path: `${OUT}/e2e-${info.project.name}-linear-${tab}.png` })
-      if (tab === 'overview' && info.project.name !== 'desktop') {
+      if (tab === 'overview' && (await page.getByTestId('rail-queue').isVisible())) {
         await page.getByTestId('rail-queue').click()
         await expect(page.getByTestId('case-row-C01')).toBeVisible()
         await page.waitForTimeout(400)

@@ -156,17 +156,18 @@ describe('suggestRationale', () => {
 })
 
 describe('buildFlowGraph', () => {
-  it('C01: four nodes, an 18.5x danger money hop through the Trusted Contact', async () => {
+  it('C01: four nodes, money goes direct from delta to dest (Trusted Contact is a side notification)', async () => {
     const s = await withSignal('C01')
     const g = buildFlowGraph(CASES.C01, s)
     expect(g.nodes.map((n) => n.kind)).toEqual(['client', 'delta', 'trusted_contact', 'destination'])
     expect(g.nodes[0].label).toBe('Arthur Halstead, 78')
     expect(g.nodes[1].label).toBe('Email + mobile changed 72h / 48h')
     const money = g.links.find((l) => l.to === 'dest')!
-    expect(money.from).toBe('tc')
+    expect(money.from).toBe('delta')
     expect(money.weight).toBe(18.5)
     expect(money.tone).toBe('danger')
     expect(money.anomaly).toBe(true)
+    expect(g.links.find((l) => l.to === 'tc')!.from).toBe('delta')
     expect(g.links.find((l) => l.id === 'client-delta')!.tone).toBe('danger')
   })
 

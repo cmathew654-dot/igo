@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { DRAFT_BANNER, DRAFT_KINDS, renderDraft, type DraftKind } from '../drafts/templates'
 import { downloadText } from '../export/download'
 import { Section } from './controls'
@@ -12,57 +12,71 @@ const DRAFT_TAB: Record<DraftKind, string> = {
 }
 
 export function Drafts({ v }: { v: View }) {
-  const [kind, setKind] = useState<DraftKind>(DRAFT_KINDS[0])
+  const drafts = DRAFT_KINDS.map((k) => ({ kind: k, draft: renderDraft(k, v.draftCtx) }))
+  const applicable = drafts.filter((d) => d.draft.applicable)
+  const skipped = drafts.filter((d) => !d.draft.applicable)
+  const [kind, setKind] = useState<DraftKind>(applicable[0]?.kind ?? DRAFT_KINDS[0])
   const [copied, setCopied] = useState(false)
-  const draft = renderDraft(kind, v.draftCtx)
-  const body = draft.body.startsWith(draft.banner) ? draft.body.slice(draft.banner.length).trimStart() : draft.body
+
+  // When switching cases, never stay stranded on a draft that does not apply to the new case.
+  useEffect(() => {
+    if (!applicable.some((d) => d.kind === kind) && applicable[0]) {
+      setKind(applicable[0].kind)
+      setCopied(false)
+    }
+  }, [v.f.id, kind, applicable])
+
+  const active = drafts.find((d) => d.kind === kind)?.draft ?? applicable[0]?.draft ?? drafts[0].draft
+  const body = active.body.startsWith(active.banner) ? active.body.slice(active.banner.length).trimStart() : active.body
+
   return (
     <Section id="drafts" title="Drafts" meta={<span>Copy or download only · nothing is sent</span>}>
       <div className="tabs draft-tabs" role="tablist" aria-label="Draft documents">
-        {DRAFT_KINDS.map((k) => {
-          const d = renderDraft(k, v.draftCtx)
-          return (
-            // short label on the tab; the full title heads the panel
-            <button
-              key={k}
-              type="button"
-              role="tab"
-              id={`draft-tab-${k}`}
-              aria-selected={k === kind}
-              aria-controls="draft-panel"
-              className="tab"
-              data-applicable={d.applicable}
-              data-testid={`draft-tab-${k}`}
-              onClick={() => {
-                setKind(k)
-                setCopied(false)
-              }}
-            >
-              {DRAFT_TAB[k]}
-            </button>
-          )
-        })}
+        {applicable.map(({ kind: k }) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            id={`draft-tab-${k}`}
+            aria-selected={k === active.kind}
+            aria-controls="draft-panel"
+            className="tab"
+            data-applicable="true"
+            data-testid={`draft-tab-${k}`}
+            onClick={() => {
+              setKind(k)
+              setCopied(false)
+            }}
+          >
+            {DRAFT_TAB[k]}
+          </button>
+        ))}
       </div>
-      <div className="draft" id="draft-panel" role="tabpanel" aria-labelledby={`draft-tab-${kind}`} data-testid="draft-panel">
-        <h3 className="draft-title">{draft.title}</h3>
+      <div className="draft" id="draft-panel" role="tabpanel" aria-labelledby={`draft-tab-${active.kind}`} data-testid="draft-panel">
+        <h3 className="draft-title">{active.title}</h3>
         <p className="draft-banner" data-testid="draft-banner">
           {DRAFT_BANNER}
         </p>
-        {draft.applicable ? <pre className="draft-body">{body}</pre> : <p className="empty">Not applicable: {draft.not_applicable_reason}</p>}
+        <pre className="draft-body">{body}</pre>
         <div className="draft-actions">
           <button
             type="button"
             className="btn"
             data-testid="draft-copy"
-            onClick={() => navigator.clipboard?.writeText(draft.body).then(() => setCopied(true), () => setCopied(false))}
+            onClick={() => navigator.clipboard?.writeText(active.body).then(() => setCopied(true), () => setCopied(false))}
           >
             {copied ? 'Copied' : 'Copy'}
           </button>
-          <button type="button" className="btn" data-testid="draft-download" onClick={() => downloadText(`${v.f.id}-${kind.toLowerCase()}.txt`, 'text/plain', draft.body)}>
+          <button type="button" className="btn" data-testid="draft-download" onClick={() => downloadText(`${v.f.id}-${active.kind.toLowerCase()}.txt`, 'text/plain', active.body)}>
             Download .txt
           </button>
         </div>
       </div>
+      {skipped.length > 0 && (
+        <p className="lin-note">
+          Not applicable to this case: {skipped.map((s) => DRAFT_TAB[s.kind]).join(', ')}.
+        </p>
+      )}
     </Section>
   )
 }
