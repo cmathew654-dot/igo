@@ -218,15 +218,21 @@ export function nextBindingDeadline(obligations: Obligation[]): Obligation | nul
 
 export function structuringAggregate(f: CaseFixture, s: CaseState) {
   if (!s.structuring_on || !f.structuring) return null
-  const { split_count, split_amount_usd, window_bd, firm_callback_threshold_usd } = f.structuring
-  const aggregate_usd = split_count * split_amount_usd
+  const { transfers, window_bd, firm_callback_threshold_usd } = f.structuring
+  const aggregate_usd = transfers.reduce((sum, t) => sum + t.amount_usd, 0)
+  const account_count = new Set(transfers.map((t) => t.account)).size
+  const rails = [...new Set(transfers.map((t) => t.rail))]
+  const all_under_threshold = transfers.every((t) => t.amount_usd < firm_callback_threshold_usd)
   return {
-    count: split_count,
-    each_usd: split_amount_usd,
+    count: transfers.length,
+    transfers,
+    account_count,
+    rails,
     aggregate_usd,
     window_bd,
     threshold_usd: firm_callback_threshold_usd,
-    flagged: split_amount_usd < firm_callback_threshold_usd && aggregate_usd >= firm_callback_threshold_usd,
+    all_under_threshold,
+    flagged: all_under_threshold && aggregate_usd >= firm_callback_threshold_usd,
   }
 }
 

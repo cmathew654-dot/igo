@@ -198,7 +198,7 @@ test.describe('linear hygiene', () => {
     test(`linear ${tab}: no overflow, PT-only text, every visible text node meets WCAG AA`, async ({ page }, info) => {
       const w = watch(page)
       await openLinear(page)
-      await expect(page.getByTestId('chip-signal')).not.toHaveText('Signal pending')
+      await expect(page.getByTestId('check-signal')).not.toHaveAttribute('data-state', 'DUE')
       await page.getByTestId(`tab-${tab}`).click()
       await expect(page.getByTestId(`tab-${tab}`)).toHaveAttribute('aria-selected', 'true')
       const { sw, iw } = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth }))

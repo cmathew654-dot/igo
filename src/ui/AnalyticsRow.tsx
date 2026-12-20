@@ -42,7 +42,7 @@ function Outflow({ f, s }: { f: CaseFixture; s: CaseState }) {
       <p className="ax-foot">
         {o.splits ? (
           <span className="ax-sim">
-            {o.splits.count} × {usdCompact(o.splits.each_usd)} sim in {o.splits.window_bd} bd, each under the {usdCompact(o.splits.threshold_usd)} callback
+            {o.splits.count} transfers across {o.splits.account_count} accounts ({usdCompact(o.splits.aggregate_usd)}) in {o.splits.window_bd} bd, each under {usdCompact(o.splits.threshold_usd)}
           </span>
         ) : (
           <span>Linear scale · 0 to {usdCompact(Math.max(...o.bars.map((b) => b.usd ?? 0)))}</span>
@@ -116,7 +116,7 @@ export function Adapter({ s }: { s: CaseState }) {
   return (
     <article className="ax-panel" data-testid="ax-adapter">
       <header className="ax-head">
-        <h3>Adapter health</h3>
+        <h3>Identity service uptime</h3>
         <span className="ax-meta">last {ADAPTER_SLOTS} checks</span>
       </header>
       <p className="ax-uptime" data-tone={offline ? 'warn' : 'ok'}>

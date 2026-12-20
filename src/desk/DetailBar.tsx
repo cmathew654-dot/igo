@@ -92,17 +92,20 @@ export function DetailBar(props: { col: number; cell: MatrixCell; state: CaseSta
         </button>
       </header>
       <dl className="desk-detail-grid">
-        <dt>Rule ID</dt>
+        <dt>Rule</dt>
         <dd className="desk-mono">{c.rule_id}</dd>
-        <dt>Why fired</dt>
+        <dt>Why it applies</dt>
         <dd>{c.why}</dd>
         <dt>Citation</dt>
         <dd>{c.citation}</dd>
-        <dt>Required action</dt>
+        <dt>What to do</dt>
         <dd>{c.required}</dd>
-        <dt>Signal slice</dt>
+        <dt>Details</dt>
         <dd>
-          <pre className="desk-json" tabIndex={0}>{JSON.stringify(c.slice, null, 2)}</pre>
+          <details className="lin-raw">
+            <summary>Technical record (JSON)</summary>
+            <pre className="desk-json" tabIndex={0}>{JSON.stringify(c.slice, null, 2)}</pre>
+          </details>
         </dd>
       </dl>
       {c.actions.length > 0 && (

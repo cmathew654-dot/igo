@@ -6,7 +6,7 @@ import type { View } from './view'
 
 const DRAFT_TAB: Record<DraftKind, string> = {
   CLIENT_HOLD_NOTICE: 'Client notice',
-  TC_CALL_SCRIPT: 'TC call script',
+  TC_CALL_SCRIPT: 'Trusted contact call script',
   COMPLIANCE_MEMO: 'Compliance memo',
   WRITTEN_REPORT_WORKSHEET: 'Written report (CA)',
 }

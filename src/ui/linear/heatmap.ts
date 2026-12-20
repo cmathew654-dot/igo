@@ -4,12 +4,12 @@ import { buildMatrix, type CellState, type MatrixCell, type MatrixColumn } from 
 import { derive } from '../view'
 
 /** The six buildMatrix columns, in their order, with the heatmap's axis labels. */
-export const STAGES = ['Trigger', 'Notice T+2', 'Hold T+15', 'Ext +10/+30', 'Reporting', 'Release Gate']
+export const STAGES = ['Rules triggered', 'Notices (2 bd)', 'Initial hold (15 bd)', 'Extensions', 'Agency reports', 'Release checks']
 
 export type Score = 0 | 1 | 2 | 3
 // SUPPRESSED is a documented decision not to notify: handled, not blocking.
 export const SCORE: Record<CellState, Score> = { EXEMPT: 0, 'N/A_REGIME': 0, CLEARED: 1, SUPPRESSED: 1, DUE: 2, BLOCKED: 3 }
-const CODE = ['N/A', 'CLR', 'DUE', 'HOLD'] as const
+const CODE = ['N/A', 'Done', 'Due', 'Hold'] as const
 
 /** One (case, stage) square: the worst cell in the column, how many cells share that score, and the cell a click opens. */
 export interface HeatCell {

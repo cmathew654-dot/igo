@@ -69,7 +69,15 @@ const C01: CaseFixture = {
     { id: 'tc_disposition', label: 'Trusted Contact disposition recorded', kind: 'ATTESTATION', min_role: 'OPS_ANALYST' },
     { id: 'principal_review_memo', label: 'Principal review memo', kind: 'REVIEW', min_role: 'REGISTERED_PRINCIPAL_24' },
   ],
-  structuring: { split_count: 3, split_amount_usd: 49_000, window_bd: 5, firm_callback_threshold_usd: 50_000 },
+  structuring: {
+    window_bd: 5,
+    firm_callback_threshold_usd: 50_000,
+    transfers: [
+      { account: 'Individual ••4821', rail: 'ACH', amount_usd: 48_500, days_ago: 5, payee: 'Crestline Advisory LLC' },
+      { account: 'Traditional IRA ••1190', rail: 'Wire', amount_usd: 49_200, days_ago: 3, payee: 'Crestline Holdings WY' },
+      { account: 'Revocable Trust ••7704', rail: 'Wire', amount_usd: 42_000, days_ago: 1, payee: 'Crestline Advisory LLC' },
+    ],
+  },
   signal_request: {
     request_id: 'SIG-C01-0001',
     case_id: 'C01',

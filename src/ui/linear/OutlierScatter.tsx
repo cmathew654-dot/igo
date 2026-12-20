@@ -51,6 +51,9 @@ function chart(f: CaseFixture, s: CaseState, width: number, height: number, t: T
       d.medianUsd === null
         ? null
         : Plot.ruleY([d.medianUsd], { stroke: '#27a644', strokeDasharray: '4,3', ariaDescription: 'median' }),
+      d.thresholdUsd === null
+        ? null
+        : Plot.ruleY([d.thresholdUsd], { stroke: '#f0bf00', strokeOpacity: 0.65, strokeDasharray: '3,3', ariaDescription: 'threshold' }),
       Plot.dot(d.baseline, {
         x: 'daysAgo',
         y: 'usd',
@@ -58,7 +61,7 @@ function chart(f: CaseFixture, s: CaseState, width: number, height: number, t: T
         stroke: '#6e7787',
         fill: 'transparent',
         ariaDescription: 'baseline',
-        title: (p: ScatterPoint) => `SYNTHETIC BASELINE\n${usd(p.usd)} · ${ago(p)}`,
+        title: (p: ScatterPoint) => `Sample 12-mo history\n${usd(p.usd)} · ${ago(p)}`,
         tip,
       }),
       Plot.dot(d.splits, {
@@ -68,7 +71,8 @@ function chart(f: CaseFixture, s: CaseState, width: number, height: number, t: T
         stroke: '#f0bf00',
         fill: '#f0bf0026',
         ariaDescription: 'split',
-        title: (p: ScatterPoint, i: number) => `Simulated split wire ${i + 1} of ${d.splits.length}\n${usd(p.usd)} · ${ago(p)}`,
+        title: (p: ScatterPoint) =>
+          `${p.account ?? 'Other account'} · ${p.rail ?? 'Wire'}\n${usd(p.usd)} · ${ago(p)}${p.payee ? `\nTo: ${p.payee}` : ''}`,
         tip,
       }),
       Plot.dot([d.active], {
@@ -86,10 +90,22 @@ function chart(f: CaseFixture, s: CaseState, width: number, height: number, t: T
       d.medianUsd === null
         ? null
         : Plot.text([d.medianUsd], { y: (v: number) => v, frameAnchor: 'left', dx: 6, dy: -10, textAnchor: 'start', fill: t.ink2, ...halo, text: (v: number) => `12-mo median ${usdShort(v)}` }),
+      d.thresholdUsd === null
+        ? null
+        : Plot.text([d.thresholdUsd], { y: (v: number) => v, frameAnchor: 'left', dx: 6, dy: -10, textAnchor: 'start', fill: '#f0bf00', ...halo, text: (v: number) => `Callback threshold ${usdShort(v)}` }),
       Plot.text([d.active], { x: 'daysAgo', y: 'usd', dx: -14, textAnchor: 'end', fill: t.ink, fontWeight: 600, ...halo, text: (p: ScatterPoint) => usdShort(p.usd) }),
       d.splits.length === 0
         ? null
-        : Plot.text([d.splits[d.splits.length - 1]], { x: 'daysAgo', y: 'usd', dx: -14, textAnchor: 'end', fill: '#f0bf00', ...halo, text: (p: ScatterPoint) => `${d.splits.length} × ${usdShort(p.usd)} split` }),
+        : Plot.text([d.splits[d.splits.length - 1]], {
+            x: 'daysAgo',
+            y: 'usd',
+            dx: -14,
+            dy: 14,
+            textAnchor: 'end',
+            fill: '#f0bf00',
+            ...halo,
+            text: () => `${d.splits.length} acct transfers (${usdShort(d.splits.reduce((a, b) => a + b.usd, 0))})`,
+          }),
       d.note === null
         ? null
         : Plot.text([d.note], {
@@ -146,8 +162,10 @@ export default function OutlierScatter({ f, s }: OutlierScatterProps) {
       role="img"
       aria-label={
         `${f.id} request ${usd(d.active.usd)} today` +
-        (d.medianUsd !== null ? ` against a synthetic 12-month baseline, median ${usd(d.medianUsd)}` : `. ${d.note}`) +
-        (d.splits.length ? `, with ${d.splits.length} simulated split wires of ${usd(d.splits[0].usd)}.` : '.')
+        (d.medianUsd !== null ? ` against a sample 12-month history, median ${usd(d.medianUsd)}` : `. ${d.note}`) +
+        (d.splits.length
+          ? `, with ${d.splits.length} simulated prior transfers across accounts totaling ${usd(d.splits.reduce((a, b) => a + b.usd, 0))}.`
+          : '.')
       }
       data-testid="outlier-scatter"
       data-baseline={d.baseline.length}

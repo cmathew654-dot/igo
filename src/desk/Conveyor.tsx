@@ -46,16 +46,16 @@ function Block({ b, onSelect }: { b: ConveyorBlock; onSelect: (id: CaseId) => vo
   )
 }
 
-/** The structuring view's split wires as small blocks queued behind their case. Display only. */
+/** The structuring view's prior cross-account transfers as small blocks queued behind their case. Display only. */
 function Splits({ b }: { b: ConveyorBlock }) {
   const s = b.splits!
   return (
-    <span className="desk-splits" aria-label={`${s.count} split wires of ${usd(s.each_usd)} within ${s.window_bd} business days`}>
-      {Array.from({ length: s.count }, (_, i) => (
-        <span key={i} className="desk-split-block" data-flagged={s.flagged} style={{ height: 40 + i * 6 }}>
-          <span>{usd(s.each_usd)}</span>
+    <span className="desk-splits" aria-label={`${s.count} prior transfers across ${s.account_count} accounts totaling ${usd(s.aggregate_usd)} in ${s.window_bd} business days`}>
+      {s.transfers.map((tr, i) => (
+        <span key={`${tr.account}-${i}`} className="desk-split-block" data-flagged={s.flagged} style={{ height: 42 + i * 6 }}>
+          <span>{usd(tr.amount_usd)}</span>
           <span className="desk-split-n">
-            {i + 1}/{s.count}
+            {tr.rail} · {tr.days_ago}d
           </span>
         </span>
       ))}

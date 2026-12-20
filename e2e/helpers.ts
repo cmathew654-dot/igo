@@ -36,7 +36,8 @@ export async function loadRow(page: Page, id: (typeof CASES)[number]) {
   if (!(await row.isVisible())) await page.getByTestId('rail-queue').click()
   await row.click()
   await expect(row).toHaveAttribute('aria-current', 'true')
-  await expect(page.getByTestId('chip-signal')).not.toHaveText('Signal pending')
+  const check = page.getByTestId('check-signal')
+  if (await check.count()) await expect(check).not.toHaveAttribute('data-state', 'DUE')
 }
 
 /** Waits for the mock identity signal to land (the app re-requests on case load / adapter switch). */
@@ -54,6 +55,10 @@ export const setRole = (page: Page, r: 'OPS_ANALYST' | 'REGISTERED_PRINCIPAL_24'
 export const setRegime = (page: Page, r: 'DUAL_REG_BD_CA' | 'BROKER_DEALER_FINRA' | 'STANDALONE_RIA_CA') => page.getByTestId(`regime-${r}`).click()
 
 export async function scrubTo(page: Page, bd: number) {
+  const fold = page.getByTestId('demo-date-fold')
+  if ((await fold.count()) && (await fold.getAttribute('open')) === null) {
+    await fold.locator('summary').click()
+  }
   // Playwright cannot fill a range input; set it the way a drag does (native setter + input event, which React listens to).
   await page.getByTestId('scrubber').evaluate((el: HTMLInputElement, v) => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, String(v))

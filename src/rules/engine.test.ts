@@ -118,9 +118,16 @@ describe('engine', () => {
     for (const o of obs) expect(o.citation.length).toBeGreaterThan(0)
   })
 
-  it('aggregates structuring: 3 x $49,000 = $147,000 flagged', () => {
+  it('aggregates cross-account structuring: 3 transfers across 3 accounts = $139,700 flagged', () => {
     const s = reducer(initialState('C01'), { type: 'TOGGLE_STRUCTURING', on: true })
-    expect(structuringAggregate(CASES.C01, s)).toMatchObject({ count: 3, each_usd: 49_000, aggregate_usd: 147_000, window_bd: 5, flagged: true })
+    expect(structuringAggregate(CASES.C01, s)).toMatchObject({
+      count: 3,
+      account_count: 3,
+      aggregate_usd: 139_700,
+      window_bd: 5,
+      all_under_threshold: true,
+      flagged: true,
+    })
     expect(structuringAggregate(CASES.C01, initialState('C01'))).toBeNull()
   })
 

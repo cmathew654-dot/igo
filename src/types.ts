@@ -106,6 +106,20 @@ export interface DeltaRow {
   severity: 'INFO' | 'WARN' | 'HOLD'
 }
 
+export interface StructuringTransfer {
+  account: string // 'Individual ••4821'
+  rail: 'Wire' | 'ACH'
+  amount_usd: number
+  days_ago: number
+  payee: string
+}
+
+export interface StructuringScenario {
+  window_bd: number
+  firm_callback_threshold_usd: number
+  transfers: StructuringTransfer[]
+}
+
 export interface GateDef {
   id: string // 'callback_prior_phone'
   label: string // plain English requirement
@@ -142,7 +156,7 @@ export interface CaseFixture {
   trusted_contact: { name: string; relationship: string; on_file_year: number } | null
   crm_notes: Array<{ at_utc: string; text: string }>
   gates: GateDef[]
-  structuring: { split_count: number; split_amount_usd: number; window_bd: number; firm_callback_threshold_usd: number } | null
+  structuring: StructuringScenario | null
   signal_request: IdentitySignalRequest
   signal_payloads: { ANOMALY: IdentitySignalFields; CLEAN: IdentitySignalFields }
   default_adapter_mode: AdapterMode

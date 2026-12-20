@@ -166,21 +166,21 @@ export const RULE_SHORT: Record<RuleId, string> = {
 
 /** Matrix-cell labels, keyed by cell id: two lines at most in a ~80 px column. The detail bar shows the full label. */
 export const CELL_SHORT: Record<string, string> = {
-  finra2165_notify_tc: '2165 · notify TC',
-  ca15630_2_delay_expiry: '15630.2 delay · T+15',
-  'ext-internal': '+10 bd internal',
-  'ext-agency': '+30 bd agency',
-  'ext-ca': 'CA delay · agency ext',
-  ca15630_2_written_report: '15630.2 · written · 2 wd',
-  escalation_agency_report: 'Escalation · agency',
-  'gate-callback_pre_change_phone': 'Callback · prior phone',
-  'gate-tc_disposition': 'TC disposition',
-  'gate-principal_review_memo': 'Principal memo',
+  finra2165_notify_tc: '2165 · Trusted contact',
+  ca15630_2_delay_expiry: 'CA 15630.2 · 15 bd',
+  'ext-internal': 'Internal ext (+10 bd)',
+  'ext-agency': 'Agency ext (+30 bd)',
+  'ext-ca': 'CA agency extension',
+  ca15630_2_written_report: 'CA written report (2 wd)',
+  escalation_agency_report: 'Agency escalation',
+  'gate-callback_pre_change_phone': 'Callback · old phone',
+  'gate-tc_disposition': 'Trusted contact decision',
+  'gate-principal_review_memo': 'Principal review memo',
   'gate-death_certificate': 'Death certificate',
   'gate-letters_testamentary': 'Letters testamentary',
   'gate-beneficiary_claim_form': 'Beneficiary claim',
   'gate-counsel_review_memo': 'Counsel memo',
-  'gate-callback_prior_phone': 'Callback · prior phone',
+  'gate-callback_prior_phone': 'Callback · old phone',
   'gate-loa_signature_verification': 'LOA signature',
   'gate-acat_reclaim_desk': 'ACAT reclaim desk',
   'gate-principal_review': 'Principal review',
@@ -221,7 +221,7 @@ function fromObligation(v: View, column: ColumnId, id: string, o: Obligation, la
     case 'MET': state = 'CLEARED'; sub = 'met'; break
     case 'SUPPRESSED': state = 'SUPPRESSED'; sub = 'suppressed'; break
     case 'EXPIRED': state = 'BLOCKED'; sub = `expired ${o.due_date === null ? '' : shortDate(o.due_date)}`.trim(); break
-    case 'NOT_TRIGGERED': state = 'DUE'; sub = o.anchor === 'REPORT' ? 'after first report' : 'after hold'; break
+    case 'NOT_TRIGGERED': state = 'DUE'; sub = o.anchor === 'REPORT' ? 'after phone report' : 'starts at hold'; break
     default: state = 'DUE'; sub = o.due_date === null ? 'due' : shortDate(o.due_date)
   }
   return {
@@ -254,7 +254,7 @@ function extCell(v: View, id: string, rule: RuleId, label: string, taken: boolea
   if (taken) return cell
   const r = checkSteps(asPrincipal(v.s), action.steps)
   if (r.ok) return { ...cell, state: 'DUE', sub: 'available' }
-  if (r.reason === 'NO_ACTIVE_HOLD') return { ...cell, state: 'DUE', sub: 'after hold' }
+  if (r.reason === 'NO_ACTIVE_HOLD') return { ...cell, state: 'DUE', sub: 'starts at hold' }
   return { ...cell, state: 'BLOCKED', sub: r.message, slice: { ...cell.slice, denial: r.reason } }
 }
 
@@ -392,27 +392,27 @@ export function buildMatrix(v: View, chainOk: boolean): MatrixColumn[] {
   const offline = sig !== null && (sig.status === 'TIMEOUT' || sig.status === 'UNAVAILABLE')
   release.push({
     id: 'signal', column: 'release', rule_id: 'SIGNAL',
-    label: offline ? 'SIGNAL_OFFLINE' : 'Identity signal',
+    label: offline ? 'Identity check offline' : 'Identity check',
     state: offline ? 'BLOCKED' : sig === null ? 'DUE' : 'CLEARED',
-    sub: offline ? `${sig.status} · ${sig.latency_ms} ms` : sig === null ? 'awaiting' : `${sig.risk_band} · ${sig.latency_ms} ms`,
-    why: offline ? 'The identity signal did not return; release needs manual review.' : 'The identity signal must return before release.',
+    sub: offline ? 'Timed out — manual review' : sig === null ? 'checking…' : `${sig.risk_band.toLowerCase()} risk`,
+    why: offline ? 'The identity check did not respond; release requires manual review.' : 'The identity check must finish before release.',
     citation: STATUTES.SEC_REG_S_ID.citation,
-    required: offline ? 'Manual review: the identity signal is unavailable.' : sig === null ? 'Wait for the identity signal.' : 'None: the signal returned.',
+    required: offline ? 'Manual review: identity check is unavailable.' : sig === null ? 'Wait for the identity check.' : 'None: identity check completed.',
     slice: sig ? { ...sig } : { signal: null },
     actions: [],
   })
   release.push({
-    id: 'chain', column: 'release', rule_id: 'CHAIN', label: 'Ledger chain',
+    id: 'chain', column: 'release', rule_id: 'CHAIN', label: 'Audit log',
     state: chainOk ? 'CLEARED' : 'BLOCKED',
-    sub: chainOk ? 'verified' : 'broken',
-    why: chainOk ? 'Every ledger entry hashes to the next.' : 'The audit ledger failed hash verification.',
+    sub: chainOk ? 'intact' : 'tampered',
+    why: chainOk ? 'Every audit log entry links cleanly to the next.' : 'The audit log failed integrity verification.',
     citation: STATUTES.FINRA_4511_SEA_17A4.citation,
-    required: chainOk ? 'None.' : 'Investigate the ledger break; release stays locked.',
+    required: chainOk ? 'None.' : 'Restore the audit log; release stays locked.',
     slice: { chain_ok: chainOk, tampered: s.tampered, entries: s.log.length },
     actions: [],
   })
   const blockers = v.gate.blockers.map((b) => b.message)
-  if (!chainOk && !s.tampered) blockers.unshift('Audit ledger failed verification — release is locked.')
+  if (!chainOk && !s.tampered) blockers.unshift('Audit log failed integrity check — release is locked.')
   const actions: CellAction[] = [{ label: 'Approve', steps: [act({ type: 'APPROVE_RELEASE' })] }]
   if (s.cco_escalated_bd === null && ACTIVE.includes(s.hold.stage)) actions.unshift({ label: 'Escalate to CCO', steps: [act({ type: 'CCO_ESCALATE' })] })
   release.push({
@@ -428,12 +428,12 @@ export function buildMatrix(v: View, chainOk: boolean): MatrixColumn[] {
 
   const quiet = (c: MatrixCell): MatrixCell => (c.state === 'DUE' || c.state === 'BLOCKED' ? c : { ...c, actions: [] })
   const cols: Array<[ColumnId, string, MatrixCell[]]> = [
-    ['trigger', 'Trigger', trigger],
-    ['notice', 'Notice (T+2)', notice],
-    ['hold', 'Hold (T+15)', hold],
-    ['ext', 'Ext (+10/+30)', ext],
-    ['reporting', 'Reporting', reporting],
-    ['release', 'Release Gate', release],
+    ['trigger', 'Rules triggered', trigger],
+    ['notice', 'Notices (2 bd)', notice],
+    ['hold', 'Initial hold (15 bd)', hold],
+    ['ext', 'Extensions', ext],
+    ['reporting', 'Agency reports', reporting],
+    ['release', 'Release checks', release],
   ]
   // the earliest open obligation date among the column's cells, e.g. 'Mon Dec 21'
   const dueOf = (cells: MatrixCell[]) => {
@@ -495,7 +495,7 @@ export function buildFlowGraph(f: CaseFixture, s: CaseState): FlowGraph {
       stats: [{ k: 'Phone', v: tenure === null ? '—' : `${tenure}d` }, { k: 'Changed', v: `${changed.length}/${f.delta.length}` }],
     },
   ]
-  const links: FlowLink[] = [link('client-delta', 'client', 'delta', sigTone, 1, s.signal ? `Signal ${s.signal.risk_band}` : 'Signal pending')]
+  const links: FlowLink[] = [link('client-delta', 'client', 'delta', sigTone, 1, s.signal ? `Identity: ${s.signal.risk_band.toLowerCase()} risk` : 'Checking identity…')]
   let moneyFrom = 'delta'
   if (f.trusted_contact) {
     const tc = f.trusted_contact
@@ -503,7 +503,7 @@ export function buildFlowGraph(f: CaseFixture, s: CaseState): FlowGraph {
       id: 'tc', kind: 'trusted_contact', label: tc.name, sub: `${tc.relationship} · on file ${tc.on_file_year}`, x: 2, y: 0.68, tone: tcTone,
       stats: [{ k: 'On file', v: `${Number(f.event.requested_at_utc.slice(0, 4)) - tc.on_file_year}y` }, { k: 'Notice', v: s.tc.status.toLowerCase() }],
     })
-    links.push(link('delta-tc', 'delta', 'tc', tcTone, 1, `TC notice ${s.tc.status.toLowerCase()}`))
+    links.push(link('delta-tc', 'delta', 'tc', tcTone, 1, `${tc.relationship} notice ${s.tc.status.toLowerCase()}`))
     moneyFrom = 'tc'
   }
   nodes.push({
@@ -514,12 +514,13 @@ export function buildFlowGraph(f: CaseFixture, s: CaseState): FlowGraph {
   const agg = structuringAggregate(f, s)
   const median = f.event.trailing_12mo_median_disbursement_usd
   if (agg) {
-    for (let i = 1; i <= agg.count; i++)
-      links.push(link(`money-${i}`, moneyFrom, 'dest', moneyTone, median ? agg.each_usd / median : 1, `${usd(agg.each_usd)} · ${i}/${agg.count}`))
+    agg.transfers.forEach((tr, idx) =>
+      links.push(link(`money-${idx + 1}`, moneyFrom, 'dest', moneyTone, median ? tr.amount_usd / median : 1, `${tr.account} · ${tr.rail} · ${usd(tr.amount_usd)}`)),
+    )
   } else {
     links.push(link('money', moneyFrom, 'dest', moneyTone, multiple ?? 1, multiple ? `${usd(f.event.amount_usd)} · ${fmtMultiple(multiple)}` : usd(f.event.amount_usd)))
   }
-  return { nodes, links, columns: ['Client', 'Identity delta', 'Trusted contact', 'Destination'] }
+  return { nodes, links, columns: ['Client', 'Account changes', 'Trusted contact', 'Destination'] }
 }
 
 /** Break opportunities after underscores so state tokens wrap at a word, not mid-letter. */
@@ -613,8 +614,8 @@ export const usdCompact = (n: number) => compactUsd.format(n)
 export function aggregateLabel(t: Pick<Telemetry, 'rolling_5bd_aggregate_usd' | 'request_usd' | 'splits'>) {
   return {
     prior: `Prior 5-bd: ${usdCompact(t.rolling_5bd_aggregate_usd)}`,
-    sim: t.splits ? `(${t.splits.count} × ${usdCompact(t.splits.each_usd)} sim)` : null,
-    req: `+${usdCompact(t.request_usd)} req`,
+    sim: t.splits ? `(${t.splits.count} transfers · ${t.splits.account_count} accounts)` : null,
+    req: `+${usdCompact(t.request_usd)} today`,
   }
 }
 

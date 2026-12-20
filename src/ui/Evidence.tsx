@@ -58,17 +58,29 @@ export function EventDelta({ v, dispatch }: { v: View; dispatch: Dispatch }) {
           <label className="switch" data-testid="structuring-toggle">
             <input type="checkbox" checked={s.structuring_on} onChange={(e) => dispatch({ type: 'TOGGLE_STRUCTURING', on: e.target.checked })} />
             <span>
-              Simulate {f.structuring.split_count} × {usd(f.structuring.split_amount_usd)} split wires
+              Test cross-account structuring ({f.structuring.transfers.length} transfers across{' '}
+              {new Set(f.structuring.transfers.map((t) => t.account)).size} accounts in {f.structuring.window_bd} business days)
             </span>
           </label>
           <div className="agg" data-testid="rolling-aggregate">
-            <span className="muted">Rolling {f.structuring.window_bd}-bd aggregate</span>
+            <span className="muted">Prior {f.structuring.window_bd}-bd household total</span>
             <strong>{agg ? usd(agg.aggregate_usd) : '—'}</strong>
           </div>
+          {agg && (
+            <ul className="struct-legs" aria-label="Simulated prior transfers">
+              {agg.transfers.map((t) => (
+                <li key={`${t.account}-${t.days_ago}`}>
+                  <span>{t.account}</span>
+                  <span className="muted">{t.rail} · {t.days_ago}d ago · {t.payee}</span>
+                  <strong>{usd(t.amount_usd)}</strong>
+                </li>
+              ))}
+            </ul>
+          )}
           {agg?.flagged && (
             <p className="flag-line">
-              <Dot tone="warn" /> Pattern flagged: each wire sits under the {usd(agg.threshold_usd)} callback threshold, but {agg.count} in {agg.window_bd} business days total{' '}
-              {usd(agg.aggregate_usd)}.
+              <Dot tone="warn" /> Pattern flagged: every transfer stayed under the {usd(agg.threshold_usd)} single-transfer callback threshold, but {agg.count} across {agg.account_count} accounts total{' '}
+              {usd(agg.aggregate_usd)} ({usd(agg.aggregate_usd + f.event.amount_usd)} including today&apos;s {usd(f.event.amount_usd)} wire).
             </p>
           )}
         </div>

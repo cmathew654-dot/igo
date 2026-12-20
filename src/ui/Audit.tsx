@@ -7,13 +7,13 @@ export function LedgerRail({ ledger, tampered, onVerify, onRestore }: { ledger: 
   const { entries, verdict, sweepRun, stepMs } = ledger
   const broken = verdict && !verdict.ok ? verdict.broken_seq : null
   return (
-    <Section id="ledger" title="Audit ledger" meta={<span>SHA-256 hash chain · {entries.length} entries</span>}>
+    <Section id="ledger" title="Activity log" meta={<span>Tamper-evident record · {entries.length} entries</span>}>
       <div className="ledger-actions">
         <button type="button" className="btn" data-testid="btn-verify" onClick={onVerify}>
-          Verify chain <kbd>V</kbd>
+          Verify integrity <kbd>V</kbd>
         </button>
         <button type="button" className="btn btn-quiet" data-testid="btn-tamper" onClick={() => ledger.tamper()}>
-          Tamper test
+          Simulate tamper
         </button>
         <button type="button" className="btn btn-quiet" data-testid="btn-restore" disabled={!tampered} onClick={onRestore}>
           Restore
@@ -22,11 +22,11 @@ export function LedgerRail({ ledger, tampered, onVerify, onRestore }: { ledger: 
       <div className="verdict-slot" aria-live="polite">
         {verdict && (
           <p className="verdict" data-ok={verdict.ok} data-testid="chain-verdict">
-            <span className="verdict-word">{verdict.ok ? 'VALID' : 'BROKEN'}</span>
+            <span className="verdict-word">{verdict.ok ? 'INTACT' : 'TAMPERED'}</span>
             <span>
               {verdict.ok
-                ? `Chain verified · ${verdict.length} entries · head ${verdict.head_hash.slice(0, 8)}`
-                : `Chain broken at seq ${verdict.broken_seq} — release locked. Restore drops the injected edit.`}
+                ? `Verified · ${verdict.length} entries · fingerprint ${verdict.head_hash.slice(0, 8)}`
+                : `Tamper detected at entry ${verdict.broken_seq} — release is locked until you restore the log.`}
             </span>
           </p>
         )}

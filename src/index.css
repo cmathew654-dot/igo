@@ -707,6 +707,22 @@ kbd {
   font-size: 13px;
   color: var(--warn-text);
 }
+.struct-legs {
+  grid-column: 1 / -1;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+.struct-legs li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 1px solid var(--rule);
+}
 
 /* drafts */
 .tabs {

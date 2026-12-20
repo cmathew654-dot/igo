@@ -25,11 +25,18 @@ describe('outlier scatter data', () => {
     expect(syntheticBaseline('C01', 10_000)).not.toEqual(syntheticBaseline('C02', 10_000))
   })
 
-  it('splits appear only with the switch on: 3 × $49K at 1, 3, 5 days ago', () => {
+  it('splits appear only with the switch on: 3 cross-account transfers at 5, 3, 1 days ago', () => {
     const s = initialState('C01')
     expect(scatterData(CASES.C01, s).splits).toEqual([])
+    expect(scatterData(CASES.C01, s).thresholdUsd).toBeNull()
     const on = reducer(s, { type: 'TOGGLE_STRUCTURING', on: true })
-    expect(scatterData(CASES.C01, on).splits).toEqual([1, 3, 5].map((daysAgo) => ({ daysAgo, usd: 49_000 })))
+    const d = scatterData(CASES.C01, on)
+    expect(d.thresholdUsd).toBe(50_000)
+    expect(d.splits).toEqual([
+      { daysAgo: 5, usd: 48_500, account: 'Individual ••4821', rail: 'ACH', payee: 'Crestline Advisory LLC' },
+      { daysAgo: 3, usd: 49_200, account: 'Traditional IRA ••1190', rail: 'Wire', payee: 'Crestline Holdings WY' },
+      { daysAgo: 1, usd: 42_000, account: 'Revocable Trust ••7704', rail: 'Wire', payee: 'Crestline Advisory LLC' },
+    ])
   })
 
   it('C02-C04: no median on file means no baseline, no splits, and a note in the fixture title', () => {

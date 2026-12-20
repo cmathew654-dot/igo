@@ -54,29 +54,29 @@ test('regime: RIA · CA drops the FINRA extensions; SOC 342 is N/A under every r
   await expect(cell(page, 'trig-FINRA_2165')).toHaveAttribute('data-state', 'N/A_REGIME')
 })
 
-test('structuring: three $49,000 splits roll up to $147,000', async ({ page }) => {
+test('structuring: three cross-account transfers roll up to $139,700', async ({ page }) => {
   await page.getByTestId('structuring-toggle').click()
-  await expect(page.getByTestId('rolling-aggregate')).toContainText('$147,000')
+  await expect(page.getByTestId('rolling-aggregate')).toContainText('$139,700')
 })
 
-test('telemetry: C01 never reads a bare $0; split wires add the simulated share', async ({ page }) => {
+test('telemetry: C01 shows prior total plus today; cross-account transfers add count and accounts', async ({ page }) => {
   const tm = page.getByTestId('telemetry-rolling')
-  await expect(tm).toHaveText('Prior 5-bd: $0 · +$185K req')
+  await expect(tm).toHaveText('Prior 5-bd: $0 · +$185K today')
   await page.getByTestId('structuring-toggle').click()
-  await expect(tm).toHaveText('Prior 5-bd: $147K (3 × $49K sim) · +$185K req')
+  await expect(tm).toHaveText('Prior 5-bd: $139.7K (3 transfers · 3 accounts) · +$185K today')
   await expect(tm.locator('.desk-tm-sim')).toHaveCSS('color', 'rgb(120, 162, 212)')
 })
 
-test('analytics: the outflow chart follows the split-wire toggle', async ({ page }) => {
+test('analytics: the outflow chart follows the cross-account structuring toggle', async ({ page }) => {
   const rolling = page.getByTestId('ax-bar-rolling')
   await expect(page.getByTestId('ax-bar-median')).toContainText('$10K')
   await expect(page.getByTestId('ax-bar-request')).toContainText('$185K 18.5×')
   await expect(rolling).toContainText('$0')
   await expect(rolling).not.toHaveAttribute('data-sim')
   await page.getByTestId('structuring-toggle').click()
-  await expect(rolling).toContainText('$147K')
+  await expect(rolling).toContainText('$139.7K')
   await expect(rolling).toHaveAttribute('data-sim', 'true')
-  await expect(page.getByTestId('ax-outflow')).toContainText('3 × $49K sim')
+  await expect(page.getByTestId('ax-outflow')).toContainText('3 transfers across 3 accounts ($139.7K)')
   await page.getByTestId('structuring-toggle').click()
   await expect(rolling).toContainText('$0')
 })
@@ -173,7 +173,7 @@ test('C04 Offline: signal cell blocked, Approve disabled with its reason', async
   await expect(page.getByTestId('adapter-OFFLINE').locator('input')).toBeChecked()
   await signalSettled(page)
   await expect(cell(page, 'signal')).toHaveAttribute('data-state', 'BLOCKED')
-  await expect(cell(page, 'signal')).toContainText('SIGNAL_OFFLINE')
+  await expect(cell(page, 'signal')).toContainText('Identity check offline')
   await cell(page, 'gate-escrow_callback').click()
   await act(page, 'Log Callback').click()
   await setRole(page, 'REGISTERED_PRINCIPAL_24')

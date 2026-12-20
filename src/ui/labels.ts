@@ -43,7 +43,7 @@ export const APPLIES_TO_LABEL: Record<string, string> = {
   FIRM: 'Firm',
 }
 
-export const TC_STATUS_LABEL: Record<string, string> = { PENDING: 'notice pending', NOTIFIED: 'notified', SUPPRESSED: 'notice suppressed' }
+export const TC_STATUS_LABEL: Record<string, string> = { PENDING: 'not yet notified', NOTIFIED: 'notified', SUPPRESSED: 'notice withheld' }
 
 export const GATE_KIND_LABEL = { CALLBACK: 'Callback', DOCUMENT: 'Document', REVIEW: 'Review', ATTESTATION: 'Attestation' } as const
 

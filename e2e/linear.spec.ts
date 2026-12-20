@@ -6,7 +6,7 @@ let w: ReturnType<typeof watch>
 test.beforeEach(async ({ page }) => {
   w = watch(page)
   await openLinear(page)
-  await expect(page.getByTestId('chip-signal')).not.toHaveText('Signal pending')
+  await expect(page.getByTestId('check-signal')).not.toHaveAttribute('data-state', 'DUE')
 })
 test.afterEach(() => {
   expect(w.errors, 'console + page errors').toEqual([])
@@ -15,17 +15,22 @@ test.afterEach(() => {
 
 const ledgerRows = (page: import('@playwright/test').Page) => page.locator('[data-testid^="ledger-row-"]')
 
-test('linear is the default: calm Overview with the verdict and chip row, no cockpit clutter', async ({ page }) => {
+test('linear is the default: calm Overview without debug noise or cockpit clutter', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('data-mode', 'linear')
   await expect(page.getByTestId('tab-overview')).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByTestId('verdict')).toHaveText('Hold $185,000 wire pending review.')
-  await expect(page.getByTestId('chip-aggregate')).toHaveText('Prior 5-bd: $0 · +$185K req')
-  await expect(page.getByTestId('chip-ledger')).toHaveText('Ledger Valid')
+  await expect(page.getByTestId('summary')).toContainText('Arthur Halstead (78, CA)')
+  await expect(page.getByTestId('chip-status')).toHaveText('Hold recommended')
+  await expect(page.getByTestId('chip-deadline')).toHaveText('Hold clock not started yet')
+  await expect(page.getByTestId('chip-tc')).toContainText('Sister Margaret')
+  await expect(page.getByTestId('chip-signal')).toHaveCount(0)
+  await expect(page.getByTestId('chip-ledger')).toHaveCount(0)
+  await expect(page.getByTestId('chip-aggregate')).toHaveCount(0)
   for (const sel of ['[data-testid^="conveyor-block-"]', '[data-testid="ax-treemap"]', '[data-testid="ax-outflow"]', '.desk-matrix', '[data-testid="flow-panel"]', '[data-testid="header"]'])
     await expect(page.locator(sel), sel).toHaveCount(0)
 })
 
-test('M toggles to Cockpit and back without losing the ledger, the scrub day or the case', async ({ page }, info) => {
+test('M toggles to Cockpit and back without losing the audit log, the preview day or the case', async ({ page }, info) => {
   await loadRow(page, 'C01')
   await page.getByTestId('tab-activity').click()
   await page.getByTestId('btn-tamper').click()
@@ -51,7 +56,7 @@ test('M toggles to Cockpit and back without losing the ledger, the scrub day or 
   await expect(page).toHaveURL(/mode=linear/)
   await expect(page.getByTestId('sim-day')).toHaveText('Day 16')
   await page.getByTestId('tab-overview').click()
-  await expect(page.getByTestId('chip-ledger')).toContainText('BROKEN')
+  await expect(page.getByTestId('chip-ledger')).toContainText('tampered')
   await page.getByTestId('tab-activity').click()
   await expect(ledgerRows(page)).toHaveCount(n)
   await page.getByTestId('btn-restore').click()
@@ -85,7 +90,7 @@ test('keyboard: J/K and arrows step cases, Ctrl+K palette runs a command, Escape
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('palette')).toHaveCount(0)
 
-  // R resets in linear too: the scrubbed clock returns to Day 0
+  // R resets in linear too: the preview day returns to Day 0
   await page.getByTestId('tab-flow').click()
   await scrubTo(page, 16)
   await page.locator('body').click({ position: { x: 2, y: 2 } })
@@ -114,22 +119,24 @@ async function sidebar(page: Page, testid: string) {
   await expect(page.getByTestId('linear-shell')).not.toHaveAttribute('data-drawer', 'true')
 }
 
-test('C01 Overview: chips, the 4-row diff, and the split-wire switch updates the Prior 5-bd chip', async ({ page }, info) => {
-  await expect(page.getByTestId('chip-aggregate')).toHaveText('Prior 5-bd: $0 · +$185K req')
-  await expect(page.getByTestId('chip-signal')).toHaveText('MOCK 412ms')
+test('C01 Overview: diff, calendar deadlines, and cross-account structuring switch', async ({ page }, info) => {
   await expect(page.getByTestId('diff').locator('tbody tr')).toHaveCount(4)
+  await expect(page.getByTestId('deadlines')).toContainText('Mon Dec 21')
+  await expect(page.getByTestId('deadlines')).toContainText('Mon Jan 11')
   await expect(page.getByTestId('approve-bar')).toHaveAttribute('data-status', 'blocked')
-  await expect(page.getByTestId('approve-status')).toHaveText('4 blockers')
+  await expect(page.getByTestId('approve-status')).toHaveText('4 steps remaining')
   await expect(act(page, 'Approve')).toBeDisabled()
   await expect(act(page, 'Approve')).toHaveText('Approve Wire')
   await shot(page, info, 'linear-c01-overview')
   await page.getByTestId('structuring-toggle').click()
   await expect(page.getByTestId('structuring-toggle').locator('input')).toBeChecked()
-  await expect(page.getByTestId('chip-aggregate')).toHaveText('Prior 5-bd: $147K (3 × $49K sim) · +$185K req')
+  await expect(page.getByTestId('chip-aggregate')).toHaveText('3 prior transfers · 3 accounts: $139.7K')
+  await expect(page.getByTestId('structuring-detail').locator('tbody tr')).toHaveCount(3)
+  await expect(page.getByTestId('structuring-detail')).toContainText('$324,700')
   await shot(page, info, 'linear-overview-splits')
 })
 
-test('clock: typed Place hold, +10 bd, scrub to Day 16, extensions follow the regime', async ({ page }, info) => {
+test('deadlines: Place Hold reveals tracker and contextual extensions; demo date fold scrubs forward', async ({ page }, info) => {
   await sidebar(page, 'role-REGISTERED_PRINCIPAL_24')
   await page.getByTestId('clock-finra2165_hold_expiry').click()
   await expect(reason(page, 'Place hold')).toHaveValue('')
@@ -137,20 +144,18 @@ test('clock: typed Place hold, +10 bd, scrub to Day 16, extensions follow the re
   await reason(page, 'Place hold').fill('New Wyoming LLC payee, contact details changed this week; nephew pushing.')
   await act(page, 'Place hold').click()
   await expect(ov(page)).toHaveAttribute('data-desk', 'HOLD_ACTIVE_INIT')
-  await expect(page.getByTestId('binding-deadline')).toBeVisible()
-  await expect(page.getByTestId('clock-finra2165_hold_expiry')).toBeDisabled()
+  await expect(page.getByTestId('deadlines')).toContainText('Mon Jan 11, 2027')
+  await expect(page.getByRole('progressbar', { name: 'Hold progress' })).toBeVisible()
 
   await expect(page.getByTestId('clock-ext-internal')).toHaveAttribute('data-state', 'DUE')
   await page.getByTestId('clock-ext-internal').click()
   await page.getByTestId('use-suggestion-+10 bd').click()
   await act(page, '+10 bd').click()
   await expect(ov(page)).toHaveAttribute('data-desk', 'HOLD_EXT_INTERNAL')
-  await expect(page.getByTestId('clock-ext-internal')).toHaveAttribute('data-state', 'CLEARED')
-  // the CA delay runs out at T+15 too: only an agency request extends it (routine, pre-filled)
   await page.getByTestId('clock-ext-ca').click()
   await expect(reason(page, 'Log agency extension request')).not.toHaveValue('')
   await act(page, 'Log agency extension request').click()
-  await expect(page.getByTestId('clock-ext-ca')).toHaveAttribute('data-state', 'CLEARED')
+  await expect(page.getByTestId('deadlines')).toContainText('Tue Jan 26, 2027')
 
   await scrubTo(page, 16)
   await expect(ov(page)).toHaveAttribute('data-desk', 'HOLD_EXT_INTERNAL')
@@ -159,20 +164,18 @@ test('clock: typed Place hold, +10 bd, scrub to Day 16, extensions follow the re
   await shot(page, info, 'linear-clock')
 
   await sidebar(page, 'regime-STANDALONE_RIA_CA')
-  await expect(page.getByTestId('clock-ext-agency')).toHaveAttribute('data-state', 'N/A_REGIME')
-  await expect(page.getByTestId('clock-ext-agency')).toBeDisabled()
-  await expect(page.getByTestId('clock-ext-agency')).toContainText('not in this regime')
-  await expect(page.getByTestId('clock-ext-ca')).not.toHaveAttribute('data-state', 'N/A_REGIME')
+  await expect(page.getByTestId('clock-ext-agency')).toHaveCount(0)
+  await expect(page.getByTestId('deadlines')).toContainText('no self-extension')
   await sidebar(page, 'regime-DUAL_REG_BD_CA')
-  await expect(page.getByTestId('clock-ext-agency')).toHaveAttribute('data-state', 'DUE')
+  await expect(page.getByTestId('clock-ext-agency')).toBeVisible()
 })
 
-test('Activity tamper shows BROKEN on the Overview ledger chip; Restore and Verify bring it back', async ({ page }, info) => {
+test('Activity tamper shows error chip on Overview; Restore and Verify clear it', async ({ page }, info) => {
   await page.getByTestId('tab-activity').click()
   await page.getByTestId('btn-tamper').click()
   await expect(page.getByTestId('chain-verdict')).toHaveAttribute('data-ok', 'false')
   await page.getByTestId('tab-overview').click()
-  await expect(page.getByTestId('chip-ledger')).toContainText('Ledger BROKEN')
+  await expect(page.getByTestId('chip-ledger')).toContainText('Audit log tampered')
   await expect(page.getByTestId('check-chain')).toHaveAttribute('data-state', 'BLOCKED')
   await shot(page, info, 'linear-tamper')
   await page.getByTestId('tab-activity').click()
@@ -180,25 +183,25 @@ test('Activity tamper shows BROKEN on the Overview ledger chip; Restore and Veri
   await page.getByTestId('btn-verify').click()
   await expect(page.getByTestId('chain-verdict')).toHaveAttribute('data-ok', 'true')
   await page.getByTestId('tab-overview').click()
-  await expect(page.getByTestId('chip-ledger')).toHaveText('Ledger Valid')
+  await expect(page.getByTestId('chip-ledger')).toHaveCount(0)
   await expect(page.getByTestId('check-chain')).toHaveAttribute('data-state', 'CLEARED')
 })
 
-test('Signals Offline: TIMEOUT JSON and amber ticks; Approve Wire stays disabled and counts the signal blocker', async ({ page }, info) => {
+test('Signals Offline: timed out JSON and amber ticks; Approve Wire stays disabled and counts the blocker', async ({ page }, info) => {
   await loadRow(page, 'C04')
-  await expect(page.getByTestId('approve-status')).toHaveText('1 blocker')
+  await expect(page.getByTestId('approve-status')).toHaveText('1 step remaining')
   await page.getByTestId('tab-signals').click()
   await page.getByTestId('adapter-OFFLINE').click()
   await expect(page.getByTestId('signal-json')).toContainText('"status": "TIMEOUT"')
-  await expect(page.getByTestId('signal-status')).toHaveText(/^TIMEOUT · \d+ ms · /)
+  await expect(page.getByTestId('signal-status')).toHaveText(/^Timed out · \d+ ms · /)
   const adapter = page.getByTestId('ax-adapter')
   await expect(adapter.locator('[data-status="TIMEOUT"]')).toHaveCount(6)
   await expect(adapter.locator('[data-status="TIMEOUT"]').first()).toHaveCSS('background-color', 'rgb(240, 191, 0)')
   await shot(page, info, 'linear-offline')
   await page.getByTestId('tab-overview').click()
-  await expect(page.getByTestId('chip-signal')).toHaveText('TIMEOUT')
+  await expect(page.getByTestId('chip-signal')).toHaveText('Identity check offline — manual review')
   await expect(page.getByTestId('check-signal')).toHaveAttribute('data-state', 'BLOCKED')
-  await expect(page.getByTestId('approve-status')).toHaveText('2 blockers')
+  await expect(page.getByTestId('approve-status')).toHaveText('2 steps remaining')
   await expect(act(page, 'Approve')).toBeDisabled()
   await page.getByTestId('approve-bar').scrollIntoViewIfNeeded()
   await shot(page, info, 'linear-offline-overview')
@@ -208,7 +211,7 @@ test('C04 clears through the checklist with the right roles; Approve Wire turns 
   await loadRow(page, 'C04')
   await page.getByTestId('tab-signals').click()
   await page.getByTestId('adapter-CLEAN').click()
-  await expect(page.getByTestId('signal-status')).not.toContainText('awaiting')
+  await expect(page.getByTestId('signal-status')).not.toContainText('Checking')
   await page.getByTestId('tab-overview').click()
   await expect(page.getByTestId('check-signal')).toHaveAttribute('data-state', 'CLEARED')
 
@@ -224,9 +227,9 @@ test('C04 clears through the checklist with the right roles; Approve Wire turns 
   await expect(act(page, 'Approve')).toBeEnabled()
   await act(page, 'Approve').click()
   await expect(page.getByTestId('approve-bar')).toHaveAttribute('data-status', 'released')
-  await expect(page.getByTestId('approve-status')).toHaveText('Released bd 0')
+  await expect(page.getByTestId('approve-status')).toHaveText('Released · Fri Dec 18, 2026')
   await expect(ov(page)).toHaveAttribute('data-desk', 'CLEARED_APPROVED')
-  await expect(page.getByTestId('case-row-C04')).toContainText('CLEAR')
+  await expect(page.getByTestId('case-row-C04')).toContainText('Cleared')
   await page.getByTestId('approve-bar').scrollIntoViewIfNeeded()
   await shot(page, info, 'linear-c04-cleared')
 })
@@ -284,7 +287,7 @@ test('heatmap: the chunk stays off the Overview; on Rules it follows the regime'
   await expect(heat(page)).toHaveAttribute('data-scores', dual!)
 })
 
-test('heatmap: Offline adds a blocker to C01 Release Gate; Tamper moves the row and Restore + Verify bring it back', async ({ page }) => {
+test('heatmap: Offline adds a blocker to C01 Release checks; Tamper moves the row and Restore + Verify bring it back', async ({ page }) => {
   await openRules(page)
   const gate = await stage(page, 'C01', 5)
   expect(gate).toMatch(/^3\.\d+$/)
@@ -292,12 +295,12 @@ test('heatmap: Offline adds a blocker to C01 Release Gate; Tamper moves the row 
 
   await page.getByTestId('tab-signals').click()
   await page.getByTestId('adapter-OFFLINE').click()
-  await expect(page.getByTestId('signal-status')).toHaveText(/^TIMEOUT/)
+  await expect(page.getByTestId('signal-status')).toHaveText(/^Timed out/)
   await openRules(page)
   expect(await stage(page, 'C01', 5)).toBe(`3.${n + 1}`)
   await page.getByTestId('tab-signals').click()
   await page.getByTestId('adapter-ANOMALY').click()
-  await expect(page.getByTestId('signal-status')).not.toContainText('awaiting')
+  await expect(page.getByTestId('signal-status')).not.toContainText('Checking')
   await openRules(page)
   expect(await stage(page, 'C01', 5)).toBe(gate)
 
@@ -352,7 +355,7 @@ test('scatter: the chunk stays off the Overview; C01 Signals puts the $185K wire
   await expect(scatter(page)).toHaveAttribute('data-splits', '0')
   await expect(scatter(page).locator('g[aria-description="median"] line')).toHaveCount(1)
   expect(await yOf(page, 'g[aria-description="active"] circle')).toBeLessThan(await yOf(page, 'g[aria-description="median"] line'))
-  await expect(page.locator('.lin-scatter-tag')).toHaveText('SYNTHETIC BASELINE')
+  await expect(page.locator('.lin-scatter-tag')).toHaveText('Sample 12-mo history')
   await expect(page.getByTestId('signal-json')).toBeHidden()
   await page.locator('.lin-raw > summary').click()
   await expect(page.getByTestId('signal-json')).toBeVisible()
@@ -360,7 +363,6 @@ test('scatter: the chunk stays off the Overview; C01 Signals puts the $185K wire
   await scatter(page).locator('g[aria-description="active"] circle').hover()
   await expect(scatter(page).locator('g[aria-label="tip"] path').first()).toHaveCSS('fill', 'rgb(25, 29, 32)')
   await expect(scatter(page)).toContainText('C01 request · $185,000')
-  // the full-page shot below drops the hover, so the dark tip gets its own capture
   await scatter(page).screenshot({ path: `${OUT}/e2e-${info.project.name}-linear-signals-scatter-tip.png` })
   await shot(page, info, 'linear-signals-scatter')
   await page.mouse.move(2, 2)
@@ -369,6 +371,7 @@ test('scatter: the chunk stays off the Overview; C01 Signals puts the $185K wire
   await sw.click()
   await expect(scatter(page)).toHaveAttribute('data-splits', '3')
   await expect(scatter(page).locator('g[aria-description="split"][stroke="#f0bf00"] circle')).toHaveCount(3)
+  await expect(scatter(page).locator('g[aria-description="threshold"] line')).toHaveCount(1)
   await shot(page, info, 'linear-signals-scatter-splits')
   await sw.click()
   await expect(scatter(page)).toHaveAttribute('data-splits', '0')
@@ -389,7 +392,7 @@ test('scatter: C02 has no median on file, so no baseline, no median line and an 
   await expect(scatter(page).locator('g[aria-description="median"]')).toHaveCount(0)
   await expect(page.locator('.lin-scatter-tag')).toHaveCount(0)
   await expect(page.getByTestId('structuring-toggle-scatter')).toHaveCount(0)
-  await expect(scatter(page).locator('g[aria-description="note"]')).toContainText(/No trailing 12-month disbursement\s*median on file/) // wrapped lines are tspans
+  await expect(scatter(page).locator('g[aria-description="note"]')).toContainText(/No trailing 12-month disbursement\s*median on file/)
   await shot(page, info, 'linear-signals-scatter-c02')
 })
 

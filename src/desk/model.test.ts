@@ -24,14 +24,14 @@ describe('buildMatrix', () => {
   it('C01 DUAL initial: 2165 fires, 15630.1 is N/A, notices wait for the hold, release blocked', async () => {
     const s = await withSignal('C01')
     const m = buildMatrix(derive(s), true)
-    expect(m.map((c) => c.title)).toEqual(['Trigger', 'Notice (T+2)', 'Hold (T+15)', 'Ext (+10/+30)', 'Reporting', 'Release Gate'])
+    expect(m.map((c) => c.title)).toEqual(['Rules triggered', 'Notices (2 bd)', 'Initial hold (15 bd)', 'Extensions', 'Agency reports', 'Release checks'])
     const c = cells(s)
     expect(c['trig-FINRA_2165'].state).toBe('DUE')
     expect(c['trig-CA_WIC_15630_1'].state).toBe('N/A_REGIME')
     expect(c['rep-soc342'].state).toBe('N/A_REGIME')
     for (const id of ['finra2165_notify_parties', 'finra2165_notify_tc', 'ca15630_2_notify_parties', 'ca15630_2_notify_agencies']) {
       expect(c[id].state).toBe('DUE')
-      expect(c[id].sub).toContain('after hold')
+      expect(c[id].sub).toContain('starts at hold')
     }
     expect(c.finra2165_hold_expiry.actions[0].label).toBe('Place hold')
     expect(c.approve.state).toBe('BLOCKED')
@@ -77,10 +77,10 @@ describe('buildMatrix', () => {
     expect(c['gate-death_certificate'].state).toBe('CLEARED')
   })
 
-  it('C04 offline: SIGNAL_OFFLINE blocks and Approve is disabled by the reducer', async () => {
+  it('C04 offline: Identity check offline blocks and Approve is disabled by the reducer', async () => {
     const s = run(await withSignal('C04', 'OFFLINE'), { type: 'SET_ROLE', role: 'REGISTERED_PRINCIPAL_24' })
     const c = cells(s)
-    expect(c.signal.label).toBe('SIGNAL_OFFLINE')
+    expect(c.signal.label).toBe('Identity check offline')
     expect(c.signal.state).toBe('BLOCKED')
     expect(c.approve.state).toBe('BLOCKED')
     const approve = c.approve.actions.find((a) => a.label === 'Approve')!
@@ -113,7 +113,7 @@ describe('buildMatrix', () => {
     const c = cells(s, false)
     expect(c.chain.state).toBe('BLOCKED')
     expect(c.approve.state).toBe('BLOCKED')
-    expect(c.approve.why).toContain('Audit ledger')
+    expect(c.approve.why).toContain('Audit log')
   })
 
   it('Suppress TC needs a typed rationale; an ops analyst is refused by role', async () => {
@@ -170,13 +170,17 @@ describe('buildFlowGraph', () => {
     expect(g.links.find((l) => l.id === 'client-delta')!.tone).toBe('danger')
   })
 
-  it('C01 structuring: three parallel $49,000 hops totalling $147,000', async () => {
+  it('C01 structuring: three cross-account transfers totalling $139,700', async () => {
     const s = run(await withSignal('C01'), { type: 'TOGGLE_STRUCTURING', on: true })
     const money = buildFlowGraph(CASES.C01, s).links.filter((l) => l.to === 'dest')
     expect(money).toHaveLength(3)
-    expect(money.map((l) => l.label)).toEqual(['$49,000 · 1/3', '$49,000 · 2/3', '$49,000 · 3/3'])
-    expect(money.reduce((t, l) => t + l.weight * 10_000, 0)).toBeCloseTo(147_000)
-    expect(buildTelemetry(derive(s), { ok: true }).rolling_5bd_aggregate_usd).toBe(147_000)
+    expect(money.map((l) => l.label)).toEqual([
+      'Individual ••4821 · ACH · $48,500',
+      'Traditional IRA ••1190 · Wire · $49,200',
+      'Revocable Trust ••7704 · Wire · $42,000',
+    ])
+    expect(money.reduce((t, l) => t + l.weight * 10_000, 0)).toBeCloseTo(139_700)
+    expect(buildTelemetry(derive(s), { ok: true }).rolling_5bd_aggregate_usd).toBe(139_700)
   })
 
   it('C02: no Trusted Contact node; client reads deceased', async () => {
@@ -225,13 +229,13 @@ describe('analytics row', () => {
     expect([0, 10_000, 49_000, 147_000, 185_000, 1_420_000].map(usdCompact)).toEqual(['$0', '$10K', '$49K', '$147K', '$185K', '$1.42M'])
   })
 
-  it('C01 strip label: $0 prior plus the request, then the simulated splits', async () => {
+  it('C01 strip label: $0 prior plus today, then the cross-account transfers', async () => {
     const s = await withSignal('C01')
     const off = aggregateLabel(buildTelemetry(derive(s), { ok: true }))
-    expect(`${off.prior} · ${off.req}`).toBe('Prior 5-bd: $0 · +$185K req')
+    expect(`${off.prior} · ${off.req}`).toBe('Prior 5-bd: $0 · +$185K today')
     expect(off.sim).toBeNull()
     const sim = aggregateLabel(buildTelemetry(derive(on(s)), { ok: true }))
-    expect(`${sim.prior} ${sim.sim} · ${sim.req}`).toBe('Prior 5-bd: $147K (3 × $49K sim) · +$185K req')
+    expect(`${sim.prior} ${sim.sim} · ${sim.req}`).toBe('Prior 5-bd: $139.7K (3 transfers · 3 accounts) · +$185K today')
   })
 
   it('outflow bars: C01 on one linear scale, the sim aggregate flagged; C02 has no median', async () => {
@@ -242,8 +246,8 @@ describe('analytics row', () => {
     expect(a.bars[0].frac).toBeCloseTo(10 / 185)
     expect(a.multiple).toBe(18.5)
     const b = outflowBars(CASES.C01, on(s))
-    expect(b.bars[2]).toMatchObject({ usd: 147_000, sim: true })
-    expect(b.bars[2].frac).toBeCloseTo(147 / 185)
+    expect(b.bars[2]).toMatchObject({ usd: 139_700, sim: true })
+    expect(b.bars[2].frac).toBeCloseTo(139.7 / 185)
     const c = outflowBars(CASES.C02, await withSignal('C02'))
     expect(c.bars[0]).toMatchObject({ usd: null, frac: 0 })
     expect(c.multiple).toBeNull()

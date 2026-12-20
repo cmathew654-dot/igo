@@ -5,7 +5,7 @@ import { mockAdapter } from '../../signal/mockAdapter'
 import { initialState, reducer } from '../../state/reducer'
 import { buildConveyor, buildMatrix, buildTelemetry } from '../../desk/model'
 import { derive } from '../view'
-import { approveBar, caseRow, checklist, chips, clockCells, clockTicks, verdict } from './overview'
+import { approveBar, caseRow, checklist, chips, clockCells, deadlinePlan, summary, verdict } from './overview'
 
 async function withSignal(id: CaseId, mode: AdapterMode = CASES[id].default_adapter_mode): Promise<CaseState> {
   const response = await mockAdapter.request(CASES[id].signal_request, mode)
@@ -14,33 +14,41 @@ async function withSignal(id: CaseId, mode: AdapterMode = CASES[id].default_adap
 const chipMap = (s: CaseState, ok = true) => Object.fromEntries(chips(derive(s), buildTelemetry(derive(s), { ok, broken_seq: ok ? undefined : 3 })).map((c) => [c.id, c]))
 
 describe('linear overview', () => {
-  it('C01 on an anomaly signal reads as a hold on the $185,000 wire', async () => {
-    expect(verdict(derive(await withSignal('C01')))).toBe('Hold $185,000 wire pending review.')
+  it('C01 reads as a plain hold verdict with a fact-based summary', async () => {
+    const v = derive(await withSignal('C01'))
+    expect(verdict(v)).toBe('Hold $185,000 wire pending review.')
+    expect(summary(v)).toContain('Arthur Halstead (78, CA)')
+    expect(summary(v)).toContain('18.5×')
   })
 
-  it('a tampered ledger outranks every other verdict', async () => {
+  it('a tampered audit log outranks every other verdict', async () => {
     const s = reducer(await withSignal('C04', 'CLEAN'), { type: 'SET_TAMPERED', tampered: true })
-    expect(verdict(derive(s))).toMatch(/^Hold .*audit ledger failed verification\.$/)
+    expect(verdict(derive(s))).toMatch(/^Hold .*audit log failed integrity check\.$/)
   })
 
-  it('chips come in the spec order with the prior 5-bd reading and a mock signal latency', async () => {
+  it('chips hide routine backend noise and only show human-relevant facts', async () => {
     const s = await withSignal('C01')
-    const v = derive(s)
-    const list = chips(v, buildTelemetry(v, { ok: true }))
-    expect(list.map((c) => c.id)).toEqual(['status', 'deadline', 'aggregate', 'signal', 'ledger', 'tc'])
     const m = chipMap(s)
-    expect(m.status).toMatchObject({ label: 'Hold', wash: 'error' })
-    expect(m.aggregate.label).toBe('Prior 5-bd: $0 · +$185K req')
-    expect(m.signal.label).toMatch(/^MOCK \d+ms$/)
-    expect(m.ledger).toMatchObject({ label: 'Ledger Valid', wash: 'success' })
-    expect(m.tc.label).toMatch(/^Trusted Contact · Sister · /)
+    expect(m.status).toMatchObject({ label: 'Hold recommended', wash: 'error' })
+    expect(m.deadline.label).toBe('Hold clock not started yet')
+    expect(m.tc.label).toBe('Sister Margaret on file · notify within 2 bd of hold')
+    expect(m.signal).toBeUndefined()
+    expect(m.ledger).toBeUndefined()
+    expect(m.aggregate).toBeUndefined()
+
+    const split = reducer(s, { type: 'TOGGLE_STRUCTURING', on: true })
+    expect(chipMap(split).aggregate.label).toBe('3 prior transfers · 3 accounts: $139.7K')
   })
 
-  it('offline signal is a TIMEOUT error chip; a broken chain names its seq; pending before the signal lands', async () => {
-    expect(chipMap(await withSignal('C04', 'OFFLINE')).signal).toMatchObject({ wash: 'error' })
-    expect(chipMap(await withSignal('C04', 'OFFLINE')).signal.label).toMatch(/^(TIMEOUT|UNAVAILABLE)$/)
-    expect(chipMap(initialState('C04'), false).ledger).toMatchObject({ label: 'Ledger BROKEN at 3', wash: 'error' })
-    expect(chipMap(initialState('C04')).signal).toMatchObject({ label: 'Signal pending', wash: null })
+  it('offline signal and tampered audit log surface as error chips when actually broken', async () => {
+    expect(chipMap(await withSignal('C04', 'OFFLINE')).signal).toMatchObject({
+      label: 'Identity check offline — manual review',
+      wash: 'error',
+    })
+    expect(chipMap(initialState('C04'), false).ledger).toMatchObject({
+      label: 'Audit log tampered at entry 3',
+      wash: 'error',
+    })
   })
 
   it('case rows carry the gate bucket and a binding date only while a hold runs', async () => {
@@ -64,26 +72,26 @@ describe('linear overview body', () => {
   const R = 'Reviewed against the case file and the callback log.'
   const cols = (s: CaseState, chainOk = true) => buildMatrix(derive(s), chainOk)
 
-  it('checklist is the Release Gate column minus the release cell, checked only when CLEARED', async () => {
+  it('checklist is the Release checks column minus the release cell', async () => {
     const s = await withSignal('C04', 'CLEAN')
     const rows = checklist(cols(s))
     expect(rows.map((r) => r.cell.id)).toEqual(['gate-escrow_callback', 'signal', 'chain'])
     expect(rows.map((r) => [r.label, r.cell.state, r.wash])).toEqual([
       ['Escrow callback', 'BLOCKED', 'error'],
-      ['Identity signal', 'CLEARED', 'success'],
-      ['Ledger chain', 'CLEARED', 'success'],
+      ['Identity check', 'CLEARED', 'success'],
+      ['Audit log', 'CLEARED', 'success'],
     ])
     expect(checklist(cols(s, false))[2].cell.state).toBe('BLOCKED')
   })
 
-  it('approve bar carries the exact blocker count, counts an offline signal, and turns released', async () => {
+  it('approve bar uses plain step counts and full release date', async () => {
     const c01 = approveBar(cols(await withSignal('C01')), derive(await withSignal('C01')))
-    expect(c01).toMatchObject({ status: 'blocked', text: '4 blockers', label: 'Approve Wire' })
+    expect(c01).toMatchObject({ status: 'blocked', text: '4 steps remaining', label: 'Approve Wire' })
     expect(c01.action?.label).toBe('Approve')
     const clean = await withSignal('C04', 'CLEAN')
-    expect(approveBar(cols(clean), derive(clean)).text).toBe('1 blocker')
+    expect(approveBar(cols(clean), derive(clean)).text).toBe('1 step remaining')
     const off = await withSignal('C04', 'OFFLINE')
-    expect(approveBar(cols(off), derive(off)).text).toBe('2 blockers')
+    expect(approveBar(cols(off), derive(off)).text).toBe('2 steps remaining')
     const steps = [
       { type: 'CLEAR_GATE', gate_id: 'escrow_callback', rationale: R },
       { type: 'SET_ROLE', role: 'REGISTERED_PRINCIPAL_24' },
@@ -91,16 +99,31 @@ describe('linear overview body', () => {
     const ready = steps.reduce(reducer, clean)
     expect(approveBar(cols(ready), derive(ready))).toMatchObject({ status: 'ready', text: 'Ready to approve' })
     const done = reducer(ready, { type: 'APPROVE_RELEASE', rationale: R })
-    expect(approveBar(cols(done), derive(done))).toMatchObject({ status: 'released', text: 'Released bd 0', action: null })
+    expect(approveBar(cols(done), derive(done))).toMatchObject({ status: 'released', text: 'Released · Fri Dec 18, 2026', action: null })
   })
 
-  it('clock ticks sit at Day 0, 2, 15, 25, 55 from the hold and drop past the scrubber end', () => {
-    expect(clockTicks(null).map((t) => t.bd)).toEqual([0, 2, 15, 25, 55])
-    expect(clockTicks(null)[4].x).toBeCloseTo(55 / 58)
-    expect(clockTicks(10).map((t) => t.bd)).toEqual([10, 12, 25, 35])
+  it('deadline plan previews real calendar dates before hold and switches to contextual actions after hold', async () => {
+    const s = await withSignal('C01')
+    const before = deadlinePlan(derive(s), cols(s))
+    expect(before.applicable).toBe(true)
+    expect(before.placed).toBe(false)
+    expect(before.placeRow?.cell.id).toBe('finra2165_hold_expiry')
+    expect(before.milestones.map((m) => m.date)).toEqual(['Thu Dec 17', 'Mon Dec 21', 'Mon Jan 11', 'Wed Mar 10'])
+
+    const held = ([{ type: 'SET_ROLE', role: 'REGISTERED_PRINCIPAL_24' }, { type: 'PLACE_HOLD', rationale: R }] as const).reduce(reducer, s)
+    const after = deadlinePlan(derive(held), cols(held))
+    expect(after.placed).toBe(true)
+    expect(after.bindingDate).toBe('Mon Jan 11, 2027')
+    expect(after.nextRows.map((r) => r.cell.id)).toContain('ext-internal')
+    expect(after.nextRows.map((r) => r.cell.id)).toContain('ext-ca')
+
+    const ria = reducer(held, { type: 'SET_REGIME', regime: 'STANDALONE_RIA_CA' })
+    const riaPlan = deadlinePlan(derive(ria), cols(ria))
+    expect(riaPlan.nextRows.map((r) => r.cell.id)).not.toContain('ext-internal')
+    expect(riaPlan.nextRows.map((r) => r.cell.id)).toContain('ext-ca')
   })
 
-  it('clock cells are the Hold and Ext columns; RIA · CA quiets the FINRA extensions', async () => {
+  it('clock cells are Hold and Ext columns; RIA · CA quiets the FINRA extensions', async () => {
     const s = await withSignal('C01')
     expect(clockCells(cols(s)).map((r) => r.cell.id)).toEqual(['finra2165_hold_expiry', 'ca15630_2_delay_expiry', 'ext-internal', 'ext-agency', 'ext-ca'])
     const ria = reducer(s, { type: 'SET_REGIME', regime: 'STANDALONE_RIA_CA' })

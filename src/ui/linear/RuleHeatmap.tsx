@@ -27,7 +27,7 @@ const readTokens = (el: HTMLElement): Tokens => {
 // narrow: two-line stage names need more room above the slider
 const insets = (narrow: boolean) => ({ top: 24, right: narrow ? 2 : 20, bottom: narrow ? 84 : 68, left: narrow ? 36 : 108 })
 // below 640 px six columns get ~44 px each: short two-line stage names, no ×N counts in the squares
-const NARROW_STAGES = ['Trigger', 'Notice\nT+2', 'Hold\nT+15', 'Ext\n+10/30', 'Report', 'Release\nGate']
+const NARROW_STAGES = ['Rules', 'Notices\n2 bd', 'Hold\n15 bd', 'Extend', 'Reports', 'Release']
 
 function buildOption(rows: HeatRow[], t: Tokens, narrow: boolean, sel: { case_id: CaseId; id: string } | null) {
   const data = rows

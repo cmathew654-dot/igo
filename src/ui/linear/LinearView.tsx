@@ -9,11 +9,10 @@ import { ADAPTER_MODES, REGIMES, ROLES } from '../labels'
 import { Drafts } from '../Decision'
 import { Wordmark } from '../Wordmark'
 import { Adapter } from '../AnalyticsRow'
-import { caseRow } from './overview'
+import { BUCKET_LABEL, caseRow } from './overview'
 import { Overview } from './OverviewPanel'
 import { heatGrid } from './heatmap'
 import { HeatmapSkeleton, ScatterSkeleton } from './Skeletons'
-import { usd } from '../../format'
 import { prefersReducedMotion } from '../labels'
 
 /** Counts elapsed ms via rAF while an async identity signal is in flight (2C). */
@@ -40,18 +39,19 @@ function useScanMs(active: boolean): number {
 const RuleHeatmap = lazy(() => import('./RuleHeatmap'))
 const OutlierScatter = lazy(() => import('./OutlierScatter'))
 
-/** "Disbursement outliers": header (SYNTHETIC BASELINE chip, split-wire switch) outside the lazy chunk, so only the plot waits. */
+/** "Disbursement outliers": header outside the lazy chunk, so only the plot waits. */
 function Scatter({ v, state, dispatch }: { v: View; state: CaseState; dispatch: Dispatch }) {
   const f = v.f
+  const accts = f.structuring ? new Set(f.structuring.transfers.map((t) => t.account)).size : 0
   return (
     <section className="lin-scatter" aria-labelledby="lin-scatter-h">
       <div className="lin-scatter-head">
         <h3 className="lin-scatter-title" id="lin-scatter-h">
-          Disbursement outliers
+          Disbursement history vs. today
         </h3>
         {f.event.trailing_12mo_median_disbursement_usd !== null && (
-          <span className="lin-chip lin-scatter-tag" title="Generated from the fixture's 12-month median; not real history">
-            SYNTHETIC BASELINE
+          <span className="lin-chip lin-scatter-tag" title="Generated from the case's 12-month median; not real history">
+            Sample 12-mo history
           </span>
         )}
         {f.structuring && (
@@ -59,7 +59,7 @@ function Scatter({ v, state, dispatch }: { v: View; state: CaseState; dispatch: 
             <input type="checkbox" role="switch" checked={state.structuring_on} onChange={(e) => dispatch({ type: 'TOGGLE_STRUCTURING', on: e.target.checked })} />
             <span className="lin-switch-track" aria-hidden="true" />
             <span>
-              Simulate {f.structuring.split_count} × {usd(f.structuring.split_amount_usd)} split wires
+              Test cross-account structuring ({f.structuring.transfers.length} transfers, {accts} accounts)
             </span>
           </label>
         )}
@@ -193,7 +193,7 @@ export function LinearView(p: LinearProps) {
                   <span className="lin-case-name">{r.client}</span>
                   <span className="lin-case-amt">{r.amount}</span>
                   <span className="lin-case-sub">
-                    <span data-bucket={r.bucket}>{r.bucket}</span>
+                    <span data-bucket={r.bucket}>{BUCKET_LABEL[r.bucket]}</span>
                     {r.due && <span>until {r.due}</span>}
                   </span>
                   <kbd className="lin-case-key" aria-hidden="true">
@@ -294,10 +294,10 @@ export function LinearView(p: LinearProps) {
           {p.tab === 'activity' && <div className="lin-wide">{p.ledgerRail}</div>}
           {p.tab === 'signals' && (
             <div className="lin-doc lin-signals" data-testid="signals">
-              <h2 className="lin-h2">Identity signal</h2>
+              <h2 className="lin-h2">Identity check</h2>
               <Segmented
                 name="adapter"
-                legend="Mock identity adapter"
+                legend="Simulated identity provider"
                 className="lin-seg"
                 value={state.adapter_mode}
                 options={ADAPTER_MODES}
@@ -306,7 +306,11 @@ export function LinearView(p: LinearProps) {
               />
               <p className="lin-sig-status-row">
                 <span className="lin-sig-status lin-num" data-testid="signal-status" data-scan={state.signal === null || undefined}>
-                  {state.signal ? `${state.signal.status} · ${state.signal.latency_ms} ms · ${state.signal.risk_band}` : `${state.adapter_mode} · awaiting signal`}
+                  {state.signal
+                    ? state.signal.status === 'TIMEOUT' || state.signal.status === 'UNAVAILABLE'
+                      ? `Timed out · ${state.signal.latency_ms} ms · manual review required`
+                      : `${state.signal.risk_band === 'HIGH' ? 'High risk flagged' : state.signal.risk_band === 'LOW' ? 'Low risk — clear' : `${state.signal.risk_band} risk`} · ${state.signal.latency_ms} ms`
+                    : `Checking identity (${state.adapter_mode.toLowerCase()})…`}
                 </span>
                 {state.signal === null && (
                   <span className="lin-scan-ms lin-num" aria-hidden="true">
@@ -317,7 +321,7 @@ export function LinearView(p: LinearProps) {
               <Scatter v={v} state={state} dispatch={dispatch} />
               <Adapter s={state} />
               <details className="lin-raw">
-                <summary>Raw JSON</summary>
+                <summary>Technical response (raw JSON)</summary>
                 <pre className="lin-json" data-testid="signal-json" tabIndex={0} aria-label="Signal response JSON">
                   {JSON.stringify(state.signal, null, 2)}
                 </pre>

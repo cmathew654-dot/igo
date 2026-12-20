@@ -20,9 +20,9 @@ describe('rule heatmap', () => {
     expect(heatCell(col())).toEqual({ score: 0, count: 0, cell: null, ids: [] })
   })
 
-  it('labels HOLD/DUE/CLR/N/A with a count when several cells share the worst state', () => {
-    expect(shortCode({ score: 2, count: 4, cell: null, ids: [] })).toBe('DUE ×4')
-    expect(shortCode({ score: 3, count: 1, cell: null, ids: [] })).toBe('HOLD')
+  it('labels Hold/Due/Done/N/A with a count when several cells share the worst state', () => {
+    expect(shortCode({ score: 2, count: 4, cell: null, ids: [] })).toBe('Due ×4')
+    expect(shortCode({ score: 3, count: 1, cell: null, ids: [] })).toBe('Hold')
     expect(shortCode({ score: 0, count: 3, cell: null, ids: [] })).toBe('N/A')
   })
 

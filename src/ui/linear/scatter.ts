@@ -3,11 +3,15 @@ import type { AdapterMode, CaseFixture, CaseState } from '../../types'
 export interface ScatterPoint {
   daysAgo: number
   usd: number
+  account?: string
+  rail?: 'Wire' | 'ACH'
+  payee?: string
 }
 export interface ScatterData {
   medianUsd: number | null // the fixture's trailing 12-month median, or null when none is on file
+  thresholdUsd: number | null // callback threshold, shown when structuring simulation is on
   baseline: ScatterPoint[] // SYNTHETIC: seeded from the fixture median, empty when there is none
-  splits: ScatterPoint[] // the simulated structuring wires, only while the switch is on
+  splits: ScatterPoint[] // simulated cross-account structuring transfers, only while the switch is on
   active: ScatterPoint
   activeFill: string
   note: string | null // the honest no-median line, from fixture text only
@@ -52,13 +56,17 @@ export function scatterData(f: CaseFixture, s: CaseState): ScatterData {
   const st = f.structuring
   const splits =
     st && s.structuring_on
-      ? Array.from({ length: st.split_count }, (_, i) => ({
-          usd: st.split_amount_usd,
-          daysAgo: st.split_count > 1 ? 1 + Math.round((i * (st.window_bd - 1)) / (st.split_count - 1)) : 1,
+      ? st.transfers.map((t) => ({
+          usd: t.amount_usd,
+          daysAgo: t.days_ago,
+          account: t.account,
+          rail: t.rail,
+          payee: t.payee,
         }))
       : []
   return {
     medianUsd: median,
+    thresholdUsd: st && s.structuring_on ? st.firm_callback_threshold_usd : null,
     baseline: median === null ? [] : syntheticBaseline(f.id, median),
     splits,
     active: { daysAgo: 0, usd: f.event.amount_usd },
