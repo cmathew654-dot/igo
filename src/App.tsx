@@ -1,26 +1,18 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import type { Action, AdapterMode, CaseId, CaseState, ReviewerAction, StampedAction } from './types'
 import { initialState, reducer } from './state/reducer'
-import { deskState } from './state/selectors'
 import { CASES, CASE_ORDER } from './fixtures/cases'
 import { mockAdapter } from './signal/mockAdapter'
-import { BRAND } from './brand'
-import { RULESET_VERSION } from './rules/statutes'
-import { toDateInt } from './rules/calendar'
-import { formatDateInt } from './format'
-import { TRUTH_LABELS } from './export/packet'
 import { derive } from './ui/view'
 import { useLedger } from './ui/useLedger'
 import { Intro, shouldPlayIntro } from './ui/Intro'
-import { Header } from './ui/Strip'
-import { EventDelta } from './ui/Evidence'
-import { Drafts } from './ui/Decision'
 import { LedgerRail } from './ui/Audit'
-import { ExamPacket, ExportPanel } from './ui/ExamPacket'
-import { AnalyticsRow } from './ui/AnalyticsRow'
-import { CASE_CLASS_LABEL, prefersReducedMotion } from './ui/labels'
+import { ExamPacket } from './ui/ExamPacket'
+import { prefersReducedMotion } from './ui/labels'
+import { CockpitView } from './ui/CockpitView'
+import { LINEAR_TABS, LinearView, ModeToggle, type LinearTab, type Mode } from './ui/linear/LinearView'
+import { Palette, type Command } from './ui/linear/Palette'
 import { buildConveyor, buildFlowGraph, buildMatrix, buildTelemetry } from './desk/model'
-import { Conveyor } from './desk/Conveyor'
 import { Matrix } from './desk/Matrix'
 import { DetailBar } from './desk/DetailBar'
 import { FlowControls, MAX_SCRUB_BD } from './desk/FlowControls'
@@ -28,12 +20,6 @@ import FlowPanel from './desk/flow/FlowPanel'
 import type { FlowFilter } from './desk/flow/types'
 
 const ADAPTER_CYCLE: AdapterMode[] = ['ANOMALY', 'CLEAN', 'OFFLINE']
-type DockTab = 'delta' | 'drafts' | 'export'
-const DOCK_TABS: Array<[DockTab, string]> = [
-  ['delta', 'Event Delta'],
-  ['drafts', 'Drafts'],
-  ['export', 'Exam Export'],
-]
 const PAYOFF_MS = 2600
 
 const typingTarget = (t: EventTarget | null) =>
@@ -41,6 +27,9 @@ const typingTarget = (t: EventTarget | null) =>
   t instanceof HTMLSelectElement ||
   (t instanceof HTMLInputElement && !['radio', 'checkbox', 'range', 'button'].includes(t.type)) ||
   (t instanceof HTMLElement && t.isContentEditable)
+
+/** `?mode=cockpit` opens the cockpit; anything else is the linear workbench. index.html sets data-mode from the same rule. */
+const readMode = (): Mode => (new URLSearchParams(window.location.search).get('mode') === 'cockpit' ? 'cockpit' : 'linear')
 
 // ---------- Per-case desk state ----------
 
@@ -77,6 +66,19 @@ export default function App() {
   const state = desk.cases[desk.active]!
   const v = derive(state)
 
+  // Both views read the same desk, ledger and selections: switching modes only swaps the layout.
+  const [mode, setModeState] = useState<Mode>(readMode)
+  const setMode = useCallback((m: Mode) => {
+    setModeState(m)
+    // set before React commits the new view, so it never paints a frame under the old tokens
+    document.documentElement.dataset.mode = m
+    const q = new URLSearchParams(window.location.search)
+    q.set('mode', m)
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}?${q}${window.location.hash}`)
+  }, [])
+  const [tab, setTab] = useState<LinearTab>('overview')
+  const [paletteOpen, setPaletteOpen] = useState(false)
+
   const [intro, setIntro] = useState(shouldPlayIntro)
   const [settle, setSettle] = useState(false)
   // The lift already revealed the desk; settle only softens the hard cut of a skip.
@@ -87,7 +89,6 @@ export default function App() {
 
   const [packetOpen, setPacketOpen] = useState(false)
   const [printPacket, setPrintPacket] = useState(false)
-  const [dockTab, setDockTab] = useState<DockTab>('delta')
   const [brandHover, setBrandHover] = useState(false)
   const [payoff, setPayoff] = useState(false)
   const [dismissed, setDismissed] = useState<CaseState['last_denial']>(null)
@@ -134,168 +135,150 @@ export default function App() {
   const verifyRef = useRef(ledger.verify)
   verifyRef.current = ledger.verify
 
+  const load = useCallback((case_id: CaseId) => dispatch({ type: 'LOAD_CASE', case_id }), [dispatch])
+  const step = (d: number) => load(CASE_ORDER[Math.min(Math.max(CASE_ORDER.indexOf(state.case_id) + d, 0), CASE_ORDER.length - 1)])
+  const cycleSignal = () => dispatch({ type: 'SET_ADAPTER_MODE', mode: ADAPTER_CYCLE[(ADAPTER_CYCLE.indexOf(state.adapter_mode) + 1) % ADAPTER_CYCLE.length] })
+  const toggleMode = () => setMode(mode === 'linear' ? 'cockpit' : 'linear')
+  const keys = useRef({ step, cycleSignal, toggleMode })
+  keys.current = { step, cycleSignal, toggleMode }
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Cmd/Ctrl+K before the modifier bail-out below
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        if (!packetOpen) setPaletteOpen((o) => !o)
+        return
+      }
       if (e.ctrlKey || e.metaKey || e.altKey) return
       if (e.key === 'Escape') {
-        if (packetOpen) setPacketOpen(false)
+        if (paletteOpen) setPaletteOpen(false)
+        else if (packetOpen) setPacketOpen(false)
         else setCellSel(null)
         return
       }
-      if (typingTarget(e.target) || packetOpen) return
+      if (typingTarget(e.target) || packetOpen || paletteOpen) return
       const k = e.key.toLowerCase()
       const n = Number(e.key)
-      if (n >= 1 && n <= CASE_ORDER.length) dispatch({ type: 'LOAD_CASE', case_id: CASE_ORDER[n - 1] })
-      else if (k === 's') dispatch({ type: 'SET_ADAPTER_MODE', mode: ADAPTER_CYCLE[(ADAPTER_CYCLE.indexOf(state.adapter_mode) + 1) % ADAPTER_CYCLE.length] })
+      // arrows belong to the scrubber and radio groups when one has focus
+      const arrowsFree = !(e.target instanceof HTMLInputElement)
+      if (n >= 1 && n <= CASE_ORDER.length) load(CASE_ORDER[n - 1])
+      else if (k === 'j' || (e.key === 'ArrowDown' && arrowsFree)) keys.current.step(1)
+      else if (k === 'k' || (e.key === 'ArrowUp' && arrowsFree)) keys.current.step(-1)
+      else if (k === 's') keys.current.cycleSignal()
       else if (k === 'v') verifyRef.current()
       else if (k === 'e') setPacketOpen(true)
+      else if (k === 'm') keys.current.toggleMode()
       else if (k === 'r') dispatch({ type: 'RESET' })
       else return
       e.preventDefault()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [dispatch, packetOpen, state.adapter_mode])
+  }, [dispatch, load, packetOpen, paletteOpen])
+
+  const commands: Command[] = [
+    ...CASE_ORDER.map((id, i) => ({ id: `case-${id}`, label: `Open ${id} · ${CASES[id].client.display_name}`, hint: String(i + 1), run: () => load(id) })),
+    ...LINEAR_TABS.map(([id, label]) => ({
+      id: `tab-${id}`,
+      label: `Go to ${label}`,
+      run: () => {
+        setMode('linear')
+        setTab(id)
+      },
+    })),
+    { id: 'mode', label: mode === 'linear' ? 'Switch to Cockpit' : 'Switch to Linear', hint: 'M', run: toggleMode },
+    { id: 'export', label: 'Export exam packet', hint: 'E', run: () => setPacketOpen(true) },
+    { id: 'verify', label: 'Verify audit ledger', hint: 'V', run: () => verifyRef.current() },
+    { id: 'signal', label: 'Cycle identity signal', hint: 'S', run: cycleSignal },
+    { id: 'reset', label: 'Reset desk', hint: 'R', run: () => dispatch({ type: 'RESET' }) },
+  ]
 
   const columns = buildMatrix(v, chainOk)
   const cell = cellId ? (columns.flatMap((c) => c.cells).find((c) => c.id === cellId) ?? null) : null
+  const states = Object.fromEntries(CASE_ORDER.map((id) => [id, desk.cases[id] ?? initialState(id, { regime: state.regime, role: state.role })])) as Record<CaseId, CaseState>
   const blocks = buildConveyor(
-    CASE_ORDER.map((id) => ({ f: CASES[id], s: desk.cases[id] ?? initialState(id, { regime: state.regime, role: state.role }) })),
+    CASE_ORDER.map((id) => ({ f: CASES[id], s: states[id] })),
     state.case_id,
   )
   const telemetry = buildTelemetry(v, { ok: chainOk, broken_seq: broken?.broken_seq })
-  const controls = (
-    <FlowControls
-      day={state.scrub_bd}
-      placedBd={state.hold.placed_bd}
-      bindingBd={state.hold.stage === 'NONE' || state.hold.stage === 'RELEASED' ? null : state.hold.expires_bd}
-      dateOf={v.dateOfBd}
-      onScrub={(bd) => dispatch({ type: 'SCRUB_TO', bd: Math.min(Math.max(bd, 0), MAX_SCRUB_BD) })}
-      mode={state.adapter_mode}
-      onMode={(mode) => dispatch({ type: 'SET_ADAPTER_MODE', mode })}
-      filter={filter}
-      onFilter={setFilter}
-      onInset={setFlowInset}
-    />
-  )
   const d = state.last_denial
+
+  // Pieces both views mount verbatim.
+  const shared = {
+    v,
+    state,
+    dispatch,
+    blocks,
+    telemetry,
+    brandOpen: payoff ? ('payoff' as const) : brandHover ? ('hover' as const) : null,
+    onBrandHover: setBrandHover,
+    settle,
+    hidden: packetOpen,
+    modeToggle: <ModeToggle mode={mode} onMode={setMode} />,
+    onExport: () => setPacketOpen(true),
+    flow: (
+      <>
+        <FlowControls
+          day={state.scrub_bd}
+          placedBd={state.hold.placed_bd}
+          bindingBd={state.hold.stage === 'NONE' || state.hold.stage === 'RELEASED' ? null : state.hold.expires_bd}
+          dateOf={v.dateOfBd}
+          onScrub={(bd) => dispatch({ type: 'SCRUB_TO', bd: Math.min(Math.max(bd, 0), MAX_SCRUB_BD) })}
+          mode={state.adapter_mode}
+          onMode={(mode) => dispatch({ type: 'SET_ADAPTER_MODE', mode })}
+          filter={filter}
+          onFilter={setFilter}
+          onInset={setFlowInset}
+        />
+        <FlowPanel
+          graph={buildFlowGraph(v.f, state)}
+          filter={filter}
+          topInset={flowInset}
+          selectedId={linkId}
+          onSelect={(id) => setLinkSel({ case_id: state.case_id, id })}
+        />
+      </>
+    ),
+    matrix: <Matrix caseId={state.case_id} columns={columns} selectedId={cellId} onSelectCell={(id) => setCellSel({ case_id: state.case_id, id })} />,
+    detail: cell && (
+      <DetailBar
+        col={columns.findIndex((c) => c.cells.some((x) => x.id === cell.id))}
+        cell={cell}
+        state={state}
+        onAction={(steps: ReviewerAction[]) => steps.forEach((a) => dispatch(a))}
+        onClose={() => setCellSel(null)}
+      />
+    ),
+    ledgerRail: (
+      <LedgerRail
+        ledger={ledger}
+        tampered={state.tampered}
+        onVerify={() => ledger.verify()}
+        onRestore={() => {
+          ledger.restore()
+          dispatch({ type: 'SET_TAMPERED', tampered: false })
+        }}
+      />
+    ),
+  }
 
   return (
     <>
       {intro && <Intro onDone={endIntro} />}
-      <div className="shell" data-settle={settle} aria-hidden={packetOpen || undefined}>
-        <Header
-          regime={state.regime}
-          role={state.role}
-          dispatch={dispatch}
-          brandOpen={payoff ? 'payoff' : brandHover ? 'hover' : null}
-          onBrandHover={setBrandHover}
-          onReset={() => dispatch({ type: 'RESET' })}
-          onExport={() => setPacketOpen(true)}
+      {mode === 'cockpit' ? (
+        <CockpitView
+          {...shared}
+          ledger={ledger}
+          chainOk={chainOk}
+          onPrint={() => {
+            setPrintPacket(true)
+            setPacketOpen(true)
+          }}
         />
-
-        <div className="desk-band">
-          <Conveyor blocks={blocks} telemetry={telemetry} head={ledger.entries[ledger.entries.length - 1]?.entry_hash ?? null} onSelect={(case_id) => dispatch({ type: 'LOAD_CASE', case_id })} />
-        </div>
-
-        <main className="desk-split">
-          <div className="desk-flow">
-            {controls}
-            <FlowPanel
-              graph={buildFlowGraph(v.f, state)}
-              filter={filter}
-              topInset={flowInset}
-              selectedId={linkId}
-              onSelect={(id) => setLinkSel({ case_id: state.case_id, id })}
-            />
-          </div>
-          <div className="desk-side">
-            <header className="desk-caption">
-              <p className="desk-caption-meta">
-                <span className="desk-caption-id">{v.f.id}</span>
-                <span>{v.f.client.display_name}</span>
-                <span>{CASE_CLASS_LABEL[v.cls]}</span>
-                <span className="desk-caption-state" data-testid="desk-state">
-                  {deskState(v.f, state)}
-                </span>
-              </p>
-              <h2 className="desk-title">{v.f.title}</h2>
-            </header>
-            <Matrix caseId={state.case_id} columns={columns} selectedId={cellId} onSelectCell={(id) => setCellSel({ case_id: state.case_id, id })} />
-          </div>
-          {/* a grid sibling, not inside .desk-side: on desktop it opens a second row, so the flow keeps the closed-matrix height */}
-          {cell && (
-            <DetailBar
-              col={columns.findIndex((c) => c.cells.some((x) => x.id === cell.id))}
-              cell={cell}
-              state={state}
-              onAction={(steps: ReviewerAction[]) => steps.forEach((a) => dispatch(a))}
-              onClose={() => setCellSel(null)}
-            />
-          )}
-        </main>
-
-        <AnalyticsRow f={v.f} s={state} blocks={blocks} onSelect={(case_id) => dispatch({ type: 'LOAD_CASE', case_id })} />
-
-        <section className="desk-dock" aria-label="Evidence and audit">
-          <div className="dock-left">
-            <div className="tabs dock-tabs" role="tablist" aria-label="Case workspace">
-              {DOCK_TABS.map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  id={`dock-tab-${id}`}
-                  aria-selected={dockTab === id}
-                  aria-controls="dock-panel"
-                  className="tab dock-tab"
-                  data-testid={`dock-tab-${id}`}
-                  onClick={() => setDockTab(id)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <div className="dock-panel" id="dock-panel" role="tabpanel" aria-labelledby={`dock-tab-${dockTab}`}>
-              {dockTab === 'delta' && <EventDelta v={v} dispatch={dispatch} />}
-              {dockTab === 'drafts' && <Drafts v={v} />}
-              {dockTab === 'export' && (
-                <ExportPanel
-                  v={v}
-                  ledger={ledger}
-                  chainOk={chainOk}
-                  onPrint={() => {
-                    setPrintPacket(true)
-                    setPacketOpen(true)
-                  }}
-                />
-              )}
-            </div>
-          </div>
-          <div className="dock-right">
-            <LedgerRail
-              ledger={ledger}
-              tampered={state.tampered}
-              onVerify={() => ledger.verify()}
-              onRestore={() => {
-                ledger.restore()
-                dispatch({ type: 'SET_TAMPERED', tampered: false })
-              }}
-            />
-          </div>
-        </section>
-
-        <footer className="foot">
-          <p className="truth" data-testid="truth-chip">
-            <span className="truth-chip">{TRUTH_LABELS.join(' · ')}</span>
-            <span className="truth-pii">Synthetic demo only — do not enter real client PII.</span>
-          </p>
-          <span>
-            {BRAND.name} · {BRAND.expansion} · built by {BRAND.author}, {BRAND.authorCredentials}
-          </span>
-          <span>Statute data verified {formatDateInt(toDateInt(RULESET_VERSION))} · all clocks computed in the browser, nothing leaves this page</span>
-        </footer>
-      </div>
+      ) : (
+        <LinearView {...shared} states={states} tab={tab} onTab={setTab} onCockpit={() => setMode('cockpit')} onPalette={() => setPaletteOpen(true)} />
+      )}
       {/* Bottom-anchored so a refused click far down the page is seen; the reducer clears it on the next APPLIED action or case load. */}
       <div className="denial-slot" aria-live="polite" data-testid="denial-region">
         {d && d !== dismissed && (
@@ -310,6 +293,7 @@ export default function App() {
           </div>
         )}
       </div>
+      {paletteOpen && <Palette commands={commands} onClose={() => setPaletteOpen(false)} />}
       {packetOpen && (
         <ExamPacket
           v={v}

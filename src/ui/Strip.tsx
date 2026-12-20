@@ -1,10 +1,11 @@
+import type { ReactNode } from 'react'
 import type { Regime, Role } from '../types'
 import { Segmented } from './controls'
 import { REGIMES, ROLES } from './labels'
 import type { Dispatch } from './view'
 import { Wordmark } from './Wordmark'
 
-export function Header({ regime, role, dispatch, brandOpen, onBrandHover, onReset, onExport }: {
+export function Header({ regime, role, dispatch, brandOpen, onBrandHover, onReset, onExport, modeToggle }: {
   regime: Regime
   role: Role
   dispatch: Dispatch
@@ -12,6 +13,7 @@ export function Header({ regime, role, dispatch, brandOpen, onBrandHover, onRese
   onBrandHover: (on: boolean) => void
   onReset: () => void
   onExport: () => void
+  modeToggle?: ReactNode
 }) {
   return (
     <header className="desk-head" data-testid="header">
@@ -29,6 +31,7 @@ export function Header({ regime, role, dispatch, brandOpen, onBrandHover, onRese
       </h1>
       <span className="head-pill">Synthetic · Browser-Local · Zero External Writes</span>
       <div className="head-controls">
+        {modeToggle}
         <Segmented
           name="regime"
           legend="Firm regime"

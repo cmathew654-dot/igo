@@ -7,11 +7,19 @@
     <meta name="description" content="IGO (In Good Order): a browser-local compliance workbench for post-onboarding servicing holds, statutory clocks and sign-off. Synthetic fixtures only." />
     <meta name="theme-color" content="#e5e1d8" />
     <title>IGO · In Good Order</title>
+    <script>
+      // before first paint: ?mode=cockpit opens the cockpit, anything else the linear workbench (App keeps it in sync)
+      document.documentElement.dataset.mode = new URLSearchParams(location.search).get('mode') === 'cockpit' ? 'cockpit' : 'linear'
+    </script>
     <style>
       html,
       body {
-        background: #e5e1d8;
+        background: #080a0e;
         margin: 0;
+      }
+      html[data-mode='linear'],
+      html[data-mode='linear'] body {
+        background: #010102;
       }
     </style>
   </head>

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { CASES, loadCase, open, scrubTo, shot, watch } from './helpers'
+import { mkdirSync } from 'node:fs'
+import { CASES, OUT, loadCase, open, openLinear, scrubTo, shot, watch } from './helpers'
 
 const RAW_TIME = /\d{1,2}:\d{2}(:\d{2})?(\.\d+)?Z\b|\bUTC\b|\d{4}-\d{2}-\d{2}T\d{2}/
 // split so the repo itself never contains either banned word
@@ -187,6 +188,44 @@ test.describe('contrast', () => {
         .toEqual([])
       info.annotations.push({ type: 'worst-contrast', description: JSON.stringify(all[0]) })
       console.log(`[contrast] ${info.project.name} ${id} checked=${all.length} worst=${JSON.stringify(all[0])}`)
+    })
+  }
+})
+
+/** The same overflow, text and contrast checks on the linear workbench, every viewport. */
+test.describe('linear hygiene', () => {
+  for (const tab of ['overview', 'activity', 'rules'] as const) {
+    test(`linear ${tab}: no overflow, PT-only text, every visible text node meets WCAG AA`, async ({ page }, info) => {
+      const w = watch(page)
+      await openLinear(page)
+      await expect(page.getByTestId('chip-signal')).not.toHaveText('Signal pending')
+      await page.getByTestId(`tab-${tab}`).click()
+      await expect(page.getByTestId(`tab-${tab}`)).toHaveAttribute('aria-selected', 'true')
+      const { sw, iw } = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth }))
+      expect(sw, `horizontal overflow (linear ${tab})`).toBe(iw)
+      await textChecks(page, `linear/${tab}`)
+      await expect(page.getByTestId('truth-chip').locator('.truth-chip')).toHaveText(TRUTH)
+      let all: Awaited<ReturnType<typeof contrastAudit>> = []
+      await expect
+        .poll(
+          async () => {
+            all = await page.evaluate(contrastAudit)
+            return all.filter((r) => r.ratio < r.need).slice(0, 10)
+          },
+          { timeout: 3000, message: 'text nodes below WCAG AA (worst first)' },
+        )
+        .toEqual([])
+      console.log(`[contrast] ${info.project.name} linear-${tab} checked=${all.length} worst=${JSON.stringify(all[0])}`)
+      mkdirSync(OUT, { recursive: true })
+      await page.screenshot({ path: `${OUT}/e2e-${info.project.name}-linear-${tab}.png` })
+      if (tab === 'overview' && info.project.name !== 'desktop') {
+        await page.getByTestId('rail-queue').click()
+        await expect(page.getByTestId('case-row-C01')).toBeVisible()
+        await page.waitForTimeout(400)
+        await page.screenshot({ path: `${OUT}/e2e-${info.project.name}-linear-drawer.png` })
+      }
+      expect(w.errors).toEqual([])
+      expect(w.external).toEqual([])
     })
   }
 })

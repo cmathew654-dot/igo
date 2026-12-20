@@ -18,9 +18,25 @@ export function watch(page: Page) {
 }
 
 export async function open(page: Page) {
-  await page.goto('/?intro=0')
+  await page.goto('/?intro=0&mode=cockpit')
   await expect(page.getByTestId('header')).toBeVisible()
   await expect(page.getByTestId('intro')).toHaveCount(0)
+}
+
+/** The default linear workbench (no mode param). */
+export async function openLinear(page: Page) {
+  await page.goto('/?intro=0')
+  await expect(page.getByTestId('linear-shell')).toBeVisible()
+  await expect(page.getByTestId('intro')).toHaveCount(0)
+}
+
+/** Linear: pick a case from the sidebar (opening the drawer first below 1024 px) and wait for its signal. */
+export async function loadRow(page: Page, id: (typeof CASES)[number]) {
+  const row = page.getByTestId(`case-row-${id}`)
+  if (!(await row.isVisible())) await page.getByTestId('rail-queue').click()
+  await row.click()
+  await expect(row).toHaveAttribute('aria-current', 'true')
+  await expect(page.getByTestId('chip-signal')).not.toHaveText('Signal pending')
 }
 
 /** Waits for the mock identity signal to land (the app re-requests on case load / adapter switch). */

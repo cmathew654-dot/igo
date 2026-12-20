@@ -1,6 +1,6 @@
 // Blink check: cache off + throttled network, rAF probe for the first 1500 ms of the intro.
 // Pass = zero frames where a wordmark is visible while its display face (600 + 400) is not loaded,
-// and zero frames with a non-ground page background. Writes qa/out/blink-check.json + blink.done.
+// and zero frames whose page background differs from that mode's --ground. Runs ?mode=linear and ?mode=cockpit. Writes qa/out/blink-check.json + blink.done.
 import { preview } from 'vite'
 import { chromium } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -36,7 +36,7 @@ const probe = (family) => {
 const browser = await chromium.launch()
 const server = await preview({ preview: { port: 4319, strictPort: true }, logLevel: 'error' })
 try {
-  for (const latency of [0, 150]) {
+  for (const [mode, latency] of ['linear', 'cockpit'].flatMap((m) => [[m, 0], [m, 150]])) {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
     const page = await ctx.newPage()
     const cdp = await ctx.newCDPSession(page)
@@ -44,15 +44,22 @@ try {
     await cdp.send('Network.setCacheDisabled', { cacheDisabled: true })
     if (latency) await cdp.send('Network.emulateNetworkConditions', { offline: false, latency, downloadThroughput: 400 * 1024, uploadThroughput: 400 * 1024 })
     await page.addInitScript(probe, FAMILY)
-    await page.goto('http://localhost:4319/')
+    await page.goto(`http://localhost:4319/?mode=${mode}`)
     await page.waitForFunction(() => window.__frames && window.__frames.length && window.__frames.at(-1).t >= 1500, null, { timeout: 20000 })
     const frames = await page.evaluate(() => window.__frames)
+    // this mode's --ground, normalised to rgb() through a scratch element
+    const ground = await page.evaluate(() => {
+      const el = document.body.appendChild(Object.assign(document.createElement('i'), { style: 'background: var(--ground)' }))
+      const c = getComputedStyle(el).backgroundColor
+      el.remove()
+      return c
+    })
     const bad = frames.filter((f) => f.visible && !(f.font600 && f.font400))
-    const white = frames.filter((f) => f.bg !== 'rgb(8, 10, 14)')
+    const white = frames.filter((f) => f.bg !== ground)
     const firstVisible = frames.find((f) => f.visible)
     const rest = frames.filter((f) => f.tf !== null)
     const moved = rest.filter((f, i) => i > 0 && f.tf !== rest[i - 1].tf).length
-    result.runs.push({ latency_ms: latency, frames: frames.length, first_visible_ms: firstVisible?.t ?? null, visible_without_font: bad.length, non_ground_bg: white.length, resting_frames: rest.length, resting_moves: moved, sample_bad: bad.slice(0, 3), sample_bg: white.slice(0, 3) })
+    result.runs.push({ mode, ground, latency_ms: latency, frames: frames.length, first_visible_ms: firstVisible?.t ?? null, visible_without_font: bad.length, non_ground_bg: white.length, resting_frames: rest.length, resting_moves: moved, sample_bad: bad.slice(0, 3), sample_bg: white.slice(0, 3) })
     await ctx.close()
   }
   result.pass = result.runs.every((r) => r.visible_without_font === 0 && r.non_ground_bg === 0 && r.resting_moves === 0 && r.first_visible_ms !== null)
