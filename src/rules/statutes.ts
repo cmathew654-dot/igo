@@ -106,7 +106,7 @@ export const STATUTES: Record<RuleId, StatuteRule> = {
   },
   FIRM_ESTATE_PROCEDURE: {
     id: 'FIRM_ESTATE_PROCEDURE',
-    version: 'synthetic-1',
+    version: '2026-01-01',
     citation: 'Firm estate-servicing procedure',
     title: 'Deceased-owner account procedure (firm policy)',
     jurisdiction: 'FIRM_POLICY',
@@ -121,7 +121,7 @@ export const STATUTES: Record<RuleId, StatuteRule> = {
   },
   FIRM_ATO_PROCEDURE: {
     id: 'FIRM_ATO_PROCEDURE',
-    version: 'synthetic-1',
+    version: '2026-01-01',
     citation: 'Firm account-takeover procedure',
     title: 'Account takeover hold procedure (firm policy)',
     jurisdiction: 'FIRM_POLICY',

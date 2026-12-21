@@ -1,4 +1,4 @@
-import type { AdapterMode, Agency, CaseFixture, CaseState, DenialReason, Obligation, ReviewerAction, RuleId } from '../types'
+import type { Agency, CaseFixture, CaseState, DenialReason, Obligation, ReviewerAction, RuleId } from '../types'
 import type { View } from '../ui/view'
 import type { FlowGraph, FlowLink, FlowNode, FlowTone } from './flow/types'
 import { reducer } from '../state/reducer'
@@ -114,7 +114,7 @@ export function suggestRationale(type: ReviewerAction['type'], f: CaseFixture, s
       return `Rejecting ${what} for ${who} / taking exception pending client verification: ${top}.`
     case 'APPROVE_RELEASE': {
       const done = f.gates.filter((g) => s.gates_cleared[g.id]).length
-      return `Releasing ${what}: ${done}/${f.gates.length} gates cleared (${[...new Set(f.gates.map((g) => GATE_KIND_LABEL[g.kind].toLowerCase()))].join(', ')}); ${facts[facts.length - 1]}.`
+      return `Approving ${what}: ${done}/${f.gates.length} gates cleared (${[...new Set(f.gates.map((g) => GATE_KIND_LABEL[g.kind].toLowerCase()))].join(', ')}); ${facts[facts.length - 1]}.`
     }
   }
 }
@@ -389,7 +389,7 @@ export function buildMatrix(v: View, chainOk: boolean): MatrixColumn[] {
       id: `gate-${g.id}`, column: 'release', rule_id: 'GATE', label: g.label,
       state: cleared ? 'CLEARED' : 'BLOCKED',
       sub: cleared ? `cleared bd ${cleared.sim_bd}` : `${GATE_KIND_LABEL[g.kind]} · open`,
-      why: `Release gate for this case; the lowest role that can clear it is ${g.min_role}.`,
+      why: `Approval check for this case; the lowest role that can clear it is ${g.min_role}.`,
       citation: STATUTES[primaryRule].citation,
       required: g.label,
       slice: { gate: g, cleared: cleared ?? null },
@@ -403,7 +403,7 @@ export function buildMatrix(v: View, chainOk: boolean): MatrixColumn[] {
     label: offline ? 'Identity check offline' : 'Identity check',
     state: offline ? 'BLOCKED' : sig === null ? 'DUE' : 'CLEARED',
     sub: offline ? 'Timed out — manual review' : sig === null ? 'checking…' : `${sig.risk_band.toLowerCase()} risk`,
-    why: offline ? 'The identity check did not respond; release requires manual review.' : 'The identity check must finish before release.',
+    why: offline ? 'The identity check did not respond; approval requires manual review.' : 'The identity check must finish before approval.',
     citation: STATUTES.SEC_REG_S_ID.citation,
     required: offline ? 'Manual review: identity check is unavailable.' : sig === null ? 'Wait for the identity check.' : 'None: identity check completed.',
     slice: sig ? { ...sig } : { signal: null },
@@ -415,21 +415,21 @@ export function buildMatrix(v: View, chainOk: boolean): MatrixColumn[] {
     sub: chainOk ? 'intact' : 'tampered',
     why: chainOk ? 'Every audit log entry links cleanly to the next.' : 'The audit log failed integrity verification.',
     citation: STATUTES.FINRA_4511_SEA_17A4.citation,
-    required: chainOk ? 'None.' : 'Restore the audit log; release stays locked.',
+    required: chainOk ? 'None.' : 'Restore the audit log; approval stays locked.',
     slice: { chain_ok: chainOk, tampered: s.tampered, entries: s.log.length },
     actions: [],
   })
   const blockers = v.gate.blockers.map((b) => b.message)
-  if (!chainOk && !s.tampered) blockers.unshift('Audit log failed integrity check — release is locked.')
+  if (!chainOk && !s.tampered) blockers.unshift('Audit log failed integrity check — approval is locked.')
   const actions: CellAction[] = [{ label: 'Approve', steps: [act({ type: 'APPROVE_RELEASE' })] }]
   if (s.cco_escalated_bd === null && ACTIVE.includes(s.hold.stage)) actions.unshift({ label: 'Escalate to CCO', steps: [act({ type: 'CCO_ESCALATE' })] })
   release.push({
     id: 'approve', column: 'release', rule_id: 'RELEASE', label: f.release_label,
     state: s.released ? 'CLEARED' : blockers.length ? 'BLOCKED' : 'DUE',
-    sub: s.released ? `released bd ${s.released.sim_bd}` : blockers.length ? `${blockers.length} blocker${blockers.length > 1 ? 's' : ''}` : 'ready',
-    why: s.released ? 'Released.' : blockers.length ? `Blocked: ${blockers.join(' · ')}` : 'Every release blocker is clear; a principal who cleared no gate may approve.',
+    sub: s.released ? `approved bd ${s.released.sim_bd}` : blockers.length ? `${blockers.length} blocker${blockers.length > 1 ? 's' : ''}` : 'ready',
+    why: s.released ? 'Approved.' : blockers.length ? `Blocked: ${blockers.join(' · ')}` : 'Every approval blocker is clear; a principal who cleared no gate may approve.',
     citation: STATUTES.FINRA_4511_SEA_17A4.citation,
-    required: blockers.length ? 'Clear every blocker, then a principal approves.' : 'A principal who cleared no gate approves the release.',
+    required: blockers.length ? 'Clear every blocker, then a principal approves.' : 'A principal who cleared no gate approves.',
     slice: { blockers: v.gate.blockers, chain_ok: chainOk, released: s.released, expired_locked: isExpiredLocked(s) },
     actions,
   })
@@ -441,7 +441,7 @@ export function buildMatrix(v: View, chainOk: boolean): MatrixColumn[] {
     ['hold', 'Initial hold (15 bd)', hold],
     ['ext', 'Extensions', ext],
     ['reporting', 'Agency reports', reporting],
-    ['release', 'Release checks', release],
+    ['release', 'Approval checks', release],
   ]
   // the earliest open obligation date among the column's cells, e.g. 'Mon Dec 21'
   const dueOf = (cells: MatrixCell[]) => {
@@ -529,28 +529,13 @@ export function buildFlowGraph(f: CaseFixture, s: CaseState): FlowGraph {
   return { nodes, links, columns: hasTc ? ['Client', 'Account changes', 'Notified', 'Destination'] : ['Client', 'Account changes', 'Destination'] }
 }
 
-/** Break opportunities after underscores so state tokens wrap at a word, not mid-letter. */
-export const tokenParts = (s: string) => s.split(/(?<=_)/)
-
 export const fmtMultiple = (m: number) => `${Number(m.toFixed(1))}×`
 
 // ---------- Conveyor ----------
 
-export const DESK_LABEL: Record<DeskState, string> = {
-  INTAKE: 'Pending review',
-  FAST_PATH_REVIEW: 'Routine review',
-  MANUAL_HOLD_PENDING: 'Hold review',
-  HOLD_ACTIVE_INIT: 'Hold active',
-  HOLD_EXT_INTERNAL: 'Extended (internal)',
-  HOLD_EXT_AGENCY: 'Extended (agency)',
-  EXPIRED_LOCKED: 'Hold expired',
-  CLEARED_APPROVED: 'Approved',
-  ESCALATED_BLOCKED: 'Escalated to CCO',
-}
-
 export const structuringLabel = (st: NonNullable<CaseFixture['structuring']>) => {
   const accts = new Set(st.transfers.map((t) => t.account)).size
-  return `Test cross-account structuring (${st.transfers.length} prior transfers across ${accts} accounts in ${st.window_bd} business days)`
+  return `Household rollup: include ${st.transfers.length} prior transfers across ${accts} accounts (${st.window_bd} bd)`
 }
 
 export type BlockTone = 'danger' | 'warn' | 'ok'
@@ -630,62 +615,3 @@ export function buildTelemetry(v: View, chain: { ok: boolean; broken_seq?: numbe
 const compactUsd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 2 })
 /** $0 · $10K · $185K · $1.42M */
 export const usdCompact = (n: number) => compactUsd.format(n)
-
-/** The strip's rolling-aggregate reading, in parts so the simulated share can carry the --sim colour. */
-export function aggregateLabel(t: Pick<Telemetry, 'rolling_5bd_aggregate_usd' | 'request_usd' | 'splits'>) {
-  return {
-    prior: `Prior 5-bd: ${usdCompact(t.rolling_5bd_aggregate_usd)}`,
-    sim: t.splits ? `(${t.splits.count} transfers · ${t.splits.account_count} accounts)` : null,
-    req: `+${usdCompact(t.request_usd)} today`,
-  }
-}
-
-export interface OutflowBar {
-  id: 'median' | 'request' | 'rolling'
-  label: string
-  usd: number | null // null = no trailing history on file
-  sim: boolean
-  frac: number // share of the largest bar, linear
-}
-
-/** Trailing median vs the active request vs the rolling 5-bd aggregate, on one linear scale. */
-export function outflowBars(f: CaseFixture, s: CaseState) {
-  const agg = structuringAggregate(f, s)
-  const rows: Omit<OutflowBar, 'frac'>[] = [
-    { id: 'median', label: '12-mo median', usd: f.event.trailing_12mo_median_disbursement_usd, sim: false },
-    { id: 'request', label: 'Active request', usd: f.event.amount_usd, sim: false },
-    { id: 'rolling', label: 'Rolling 5-bd', usd: agg?.aggregate_usd ?? 0, sim: agg !== null },
-  ]
-  const max = Math.max(...rows.map((r) => r.usd ?? 0))
-  return {
-    bars: rows.map((r) => ({ ...r, frac: (r.usd ?? 0) / max })),
-    multiple: trailingMultiple(f),
-    splits: agg,
-  }
-}
-
-export type GateBucket = QueueBucket
-export const gateBucket = (d: DeskState): GateBucket =>
-  d === 'CLEARED_APPROVED' ? 'CLEAR' : d === 'EXPIRED_LOCKED' ? 'EXPIRED' : d === 'INTAKE' || d === 'FAST_PATH_REVIEW' ? 'REVIEW' : 'HOLD'
-
-export type SliceNode<T> = { leaf: T; weight: number } | { dir: 'row' | 'col'; weight: number; kids: SliceNode<T>[] }
-
-/** Slice-and-dice treemap: the largest item takes a slice, the rest split the remainder the other way. Weights become flex-grow. */
-export function sliceTree<T>(items: T[], weightOf: (t: T) => number, dir: 'row' | 'col' = 'row'): SliceNode<T> {
-  const [first, ...rest] = [...items].sort((a, b) => weightOf(b) - weightOf(a))
-  if (!rest.length) return { leaf: first, weight: weightOf(first) }
-  const tail = sliceTree(rest, weightOf, dir === 'row' ? 'col' : 'row')
-  return { dir, weight: weightOf(first) + tail.weight, kids: [{ leaf: first, weight: weightOf(first) }, tail] }
-}
-
-export const ADAPTER_SLOTS = 24
-const OFFLINE_TIMEOUT_SLOTS = 6
-export type AdapterTick = 'OK' | 'TIMEOUT'
-/** Synthetic adapter check history, oldest first: a pure function of the mode. Offline turns the latest slots to TIMEOUT. */
-export const adapterTicks = (mode: AdapterMode): AdapterTick[] =>
-  Array.from({ length: ADAPTER_SLOTS }, (_, i) => (mode === 'OFFLINE' && i >= ADAPTER_SLOTS - OFFLINE_TIMEOUT_SLOTS ? 'TIMEOUT' : 'OK'))
-
-/** 'ANOMALY · 412 ms · HIGH', 'OFFLINE · 2500 ms · UNKNOWN', or '· PENDING' while the request is in flight. */
-export function adapterReadout(mode: AdapterMode, signal: CaseState['signal']) {
-  return signal ? `${mode} · ${signal.latency_ms} ms · ${signal.risk_band}` : `${mode} · PENDING`
-}

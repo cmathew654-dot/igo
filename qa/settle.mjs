@@ -33,11 +33,12 @@ const probe = () => {
 const browser = await chromium.launch()
 const server = await preview({ preview: { port: 4320, strictPort: true }, logLevel: 'error' })
 try {
-  for (const [mode, skipAt] of ['linear', 'cockpit'].flatMap((m) => [[m, null], [m, 1500]])) {
+  for (const skipAt of [null, 1500]) {
+    const mode = 'linear'
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference' })
     const page = await ctx.newPage()
     await page.addInitScript(probe)
-    await page.goto(`http://localhost:4320/?mode=${mode}`)
+    await page.goto('http://localhost:4320/?intro=1')
     if (skipAt) {
       await page.waitForTimeout(skipAt)
       await page.keyboard.press('Shift')
@@ -66,7 +67,7 @@ try {
   }
   result.bg_pass = result.runs.every((r) => r.ground !== null && r.intro_bg === r.ground && r.body_bg === r.ground)
   const runPass = (full, skip) => full.gone_at_ms !== null && full.dip_frames_after_gone === 0 && full.final_min_opacity === 1 && skip.gone_at_ms !== null && skip.final_min_opacity === 1
-  result.pass = result.bg_pass && runPass(result.runs[0], result.runs[1]) && runPass(result.runs[2], result.runs[3])
+  result.pass = result.bg_pass && runPass(result.runs[0], result.runs[1])
 } catch (e) {
   result.error = String((e && e.stack) || e)
 } finally {

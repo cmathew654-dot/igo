@@ -33,7 +33,7 @@ export const HOLD_STAGE_LABEL: Record<HoldStage | string, string> = {
   INITIAL: 'Hold placed (initial period)',
   INTERNAL_EXTENSION: 'Hold extended (internal review)',
   AGENCY_EXTENSION: 'Hold extended (agency reported)',
-  RELEASED: 'Approved',
+  RELEASED: 'Closed',
 }
 
 export const APPLIES_TO_LABEL: Record<string, string> = {

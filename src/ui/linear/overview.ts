@@ -200,6 +200,27 @@ export const checklist = (cols: MatrixColumn[], holdActive = false): CellRow[] =
   return [...rel, ...duties].map(row)
 }
 
+/** Single shared progress counter used by Overview, Dashboard Queue, and Hover Card. */
+export function checkProgress(cols: MatrixColumn[], v: View): { items: CellRow[]; done: number; total: number; needsCco: boolean } {
+  const holdActive = HOLD_RUNNING.includes(v.s.hold.stage) && v.s.hold.placed_bd !== null
+  const items = checklist(cols, holdActive)
+  const needsCco = approveBar(cols, v).needsCco
+  const hasCcoRow = needsCco || (v.s.cco_escalated_bd !== null && holdActive)
+  const done =
+    items.filter((r) => r.cell.state === 'CLEARED' || r.cell.state === 'SUPPRESSED').length +
+    (hasCcoRow && !needsCco ? 1 : 0)
+  const total = items.length + (hasCcoRow ? 1 : 0)
+  return { items, done, total, needsCco }
+}
+
+/** Single shared role label for Dashboard Queue and Hover Card. */
+export function roleNeeded(bucket: QueueBucket, needsPrincipal: boolean): string {
+  if (bucket === 'CLEAR') return 'Complete'
+  if (bucket === 'EXPIRED') return 'CCO'
+  if (bucket === 'REJECTED') return 'Closed'
+  return needsPrincipal ? 'Principal · S24' : 'Ops Analyst'
+}
+
 export interface ApproveBar {
   status: 'blocked' | 'ready' | 'released' | 'rejected'
   text: string
@@ -261,6 +282,8 @@ export interface DeadlineMilestone {
 export interface DeadlinePlan {
   applicable: boolean
   placed: boolean
+  closed: boolean
+  closedLabel: string | null
   anchorDate: string
   currentBd: number
   bindingBd: number | null
@@ -276,25 +299,36 @@ export function deadlinePlan(v: View, cols: MatrixColumn[]): DeadlinePlan {
   const { s, rails } = v
   const all = clockCells(cols)
   const applicable = v.cls === 'SPECIFIED_ADULT_EXPLOITATION_HOLD'
-  const placed = HOLD_RUNNING.includes(s.hold.stage) && s.hold.placed_bd !== null
+  const closed = !!(s.rejected || s.released)
+  const closedLabel = s.rejected
+    ? `Request rejected on ${v.dateOfBd(s.rejected.sim_bd)}. No hold clock is running.`
+    : s.released
+      ? `Request approved on ${v.dateOfBd(s.released.sim_bd)}. No hold clock is running.`
+      : null
+  const placed = !closed && HOLD_RUNNING.includes(s.hold.stage) && s.hold.placed_bd !== null
   const base = placed ? s.hold.placed_bd! : s.scrub_bd
   const bindingBd = placed ? s.hold.expires_bd : null
 
-  const placeRow =
-    all.find((r) => (r.cell.id === 'finra2165_hold_expiry' || r.cell.id === 'ca15630_2_delay_expiry') && r.cell.actions.some((a) => a.label === 'Place hold')) ??
-    null
+  const placeRow = closed
+    ? null
+    : all.find((r) => (r.cell.id === 'finra2165_hold_expiry' || r.cell.id === 'ca15630_2_delay_expiry') && r.cell.actions.some((a) => a.label === 'Place hold')) ??
+      null
 
-  const nextRows = all.filter((r) => {
-    if (r.quiet || !r.cell.actions.length) return false
-    if (r.cell.state === 'CLEARED') return false
-    if (placed) return !r.cell.actions.some((a) => a.label === 'Place hold')
-    return false
-  })
+  const nextRows = closed
+    ? []
+    : all.filter((r) => {
+        if (r.quiet || !r.cell.actions.length) return false
+        if (r.cell.state === 'CLEARED') return false
+        if (placed) return !r.cell.actions.some((a) => a.label === 'Place hold')
+        return false
+      })
 
-  if (!applicable) {
+  if (!applicable || closed) {
     return {
-      applicable: false,
+      applicable,
       placed: false,
+      closed,
+      closedLabel,
       anchorDate: v.dateOfBd(s.scrub_bd),
       currentBd: s.scrub_bd,
       bindingBd: null,
@@ -386,6 +420,8 @@ export function deadlinePlan(v: View, cols: MatrixColumn[]): DeadlinePlan {
   return {
     applicable: true,
     placed,
+    closed: false,
+    closedLabel: null,
     anchorDate: v.dateOfBd(base),
     currentBd: s.scrub_bd,
     bindingBd,

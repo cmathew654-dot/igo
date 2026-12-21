@@ -4,7 +4,7 @@ import { formatDateInt, formatIsoPT } from '../format'
 import { SIGNAL_UNAVAILABLE, type DraftContext } from '../drafts/templates'
 import type { ChainVerdict, LedgerEntry, ObligationStatus, Role } from '../types'
 
-export const TRUTH_LABELS = ['Synthetic Case Fixtures', 'Browser-Local Prototype', 'Mock Identity Signal', 'Zero External Writes'] as const
+export const TRUTH_LABELS = ['Sample Case Data', 'Browser-Local Prototype', 'Demo Identity Check', 'Zero External Writes'] as const
 
 const APPROVAL_ACTIONS = new Set(['APPROVE_RELEASE', 'REJECT_REQUEST', 'CLEAR_GATE', 'SUPPRESS_TC_NOTICE', 'PLACE_HOLD', 'CCO_ESCALATE'])
 const isApproval = (action: string) => APPROVAL_ACTIONS.has(action) || action.startsWith('EXTEND_')

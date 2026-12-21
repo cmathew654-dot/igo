@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { DRAFT_BANNER, DRAFT_KINDS, renderDraft, type DraftKind } from '../drafts/templates'
 import { downloadText } from '../export/download'
+import { CopyMorphIcon } from './AnimatedIcons'
 import { Section } from './controls'
 import type { View } from './view'
 
@@ -65,7 +66,8 @@ export function Drafts({ v }: { v: View }) {
             data-testid="draft-copy"
             onClick={() => navigator.clipboard?.writeText(active.body).then(() => setCopied(true), () => setCopied(false))}
           >
-            {copied ? 'Copied' : 'Copy'}
+            <CopyMorphIcon copied={copied} size={14} />
+            <span>{copied ? 'Copied' : 'Copy'}</span>
           </button>
           <button type="button" className="btn" data-testid="draft-download" onClick={() => downloadText(`${v.f.id}-${active.kind.toLowerCase()}.txt`, 'text/plain', active.body)}>
             Download .txt

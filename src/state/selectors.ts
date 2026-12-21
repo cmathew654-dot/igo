@@ -18,7 +18,7 @@ const statutoryHoldActive = (s: CaseState) =>
 export function releaseGate(f: CaseFixture, s: CaseState): ReleaseGate {
   const blockers: Array<{ reason: DenialReason; message: string }> = []
   const open = f.gates.filter((g) => !s.gates_cleared[g.id])
-  if (s.tampered) blockers.push({ reason: 'TAMPER_DETECTED', message: 'Audit ledger failed verification — release is locked.' })
+  if (s.tampered) blockers.push({ reason: 'TAMPER_DETECTED', message: 'Audit ledger failed verification — approval is locked.' })
   if (signalUnavailable(s)) blockers.push({ reason: 'IDENTITY_SIGNAL_UNAVAILABLE', message: SIGNAL_UNAVAILABLE_MESSAGE })
   if (isExpiredLocked(s)) blockers.push({ reason: 'HOLD_EXPIRED_LOCKED', message: 'The statutory hold clock has run out — CCO escalation required.' })
   if (s.rejected !== null) blockers.push({ reason: 'ALREADY_DONE', message: 'Request was rejected / exception taken.' })

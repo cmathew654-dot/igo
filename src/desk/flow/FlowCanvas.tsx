@@ -1,22 +1,74 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import DeckGL from '@deck.gl/react'
 import { OrthographicView } from '@deck.gl/core'
 import { ArcLayer, ScatterplotLayer } from '@deck.gl/layers'
 import type { FlowProps } from './types'
 import type { LaidLink, LaidNode } from './layout'
 import { RING_HEX, SLATE_HEX, TONE_HEX, hexRgb, layout, litSet, useBox } from './layout'
+import { prefersReducedMotion } from '../../ui/labels'
 import Labels from './Labels'
+
+// Exact match to @deck.gl/layers arc-layer-vertex.glsl interpolateFlat (sqrt(r*(1-r)) * d * h).
+function arcPoint(l: LaidLink, r: number): [number, number] {
+  const dx = l.t[0] - l.s[0]
+  const dy = l.t[1] - l.s[1]
+  const dist = Math.hypot(dx, dy) || 1
+  const z = Math.sqrt(Math.max(0, r * (1 - r))) * dist * l.height
+  const sinTilt = Math.sin((l.tilt * Math.PI) / 180)
+  const ox = (-dy / dist) * z * sinTilt
+  const oy = (dx / dist) * z * sinTilt
+  return [l.s[0] + dx * r + ox, l.s[1] + dy * r + oy]
+}
 
 const view = new OrthographicView({ id: 'flow' })
 const RING = hexRgb(RING_HEX)
 const SLATE = hexRgb(SLATE_HEX)
-const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-const fade = reduceMotion ? undefined : { getSourceColor: 140, getTargetColor: 140, getFillColor: 140 }
 
 export default function FlowCanvas({ graph, filter, selectedId, onSelect, onLost, topInset }: FlowProps & { onLost: () => void }) {
   const [ref, box] = useBox<HTMLDivElement>()
   const [hoverId, setHoverId] = useState<string | null>(null)
+  const [phase, setPhase] = useState(0)
+  const rafRef = useRef(0)
+  const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const listenerRef = useRef<((e: Event) => void) | null>(null)
+  const reduced = prefersReducedMotion()
+  const fade = reduced ? undefined : { getSourceColor: 140, getTargetColor: 140, getFillColor: 140 }
   const lay = useMemo(() => layout(graph, box.w, box.h, filter, topInset), [graph, box.w, box.h, filter, topInset])
+
+  useEffect(() => {
+    return () => {
+      const c = canvasRef.current
+      const l = listenerRef.current
+      if (c && l) c.removeEventListener('webglcontextlost', l)
+      c?.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext()
+      canvasRef.current = null
+      listenerRef.current = null
+    }
+  }, [])
+
+  // Lightning-speed packet stream (~0.9s travel per arc). Halted cleanly under prefers-reduced-motion.
+  useEffect(() => {
+    if (prefersReducedMotion() || lay.links.length === 0) return
+    const t0 = performance.now()
+    const tick = (now: number) => {
+      setPhase((now - t0) / 1000)
+      rafRef.current = requestAnimationFrame(tick)
+    }
+    rafRef.current = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(rafRef.current)
+  }, [lay.links.length])
+
+  const packets = useMemo(() => {
+    if (prefersReducedMotion()) return []
+    return lay.links.flatMap((l, i) => {
+      const speed = l.link.id === 'money' ? 1.05 : l.link.id.startsWith('money-') ? 1.2 : 0.85
+      return [0, 0.5].map((off) => ({
+        pos: arcPoint(l, (phase * speed + off + i * 0.13) % 1),
+        radius: Math.max(2.6, Math.min(5, l.width * 0.45)),
+        tone: l.link.tone,
+      }))
+    })
+  }, [lay.links, phase])
 
   const lit = litSet(lay, hoverId)
   const linkColor = (l: LaidLink): [number, number, number, number] => [
@@ -83,6 +135,15 @@ export default function FlowCanvas({ graph, filter, selectedId, onSelect, onLost
       transitions: fade,
       ...pick,
     }),
+    new ScatterplotLayer<{ pos: [number, number]; radius: number; tone: LaidLink['link']['tone'] }>({
+      id: 'flow-packets',
+      data: packets,
+      getPosition: (d) => d.pos,
+      radiusUnits: 'pixels',
+      getRadius: (d) => d.radius,
+      getFillColor: [255, 255, 255, 235],
+      pickable: false,
+    }),
   ]
 
   return (
@@ -96,10 +157,17 @@ export default function FlowCanvas({ graph, filter, selectedId, onSelect, onLost
           getCursor={({ isHovering }) => (isHovering ? 'pointer' : 'default')}
           onDeviceInitialized={(device) => {
             const canvas = (device as unknown as { canvasContext: { canvas: HTMLCanvasElement } }).canvasContext.canvas
-            canvas.addEventListener('webglcontextlost', (e) => {
+            if (canvasRef.current && listenerRef.current) {
+              canvasRef.current.removeEventListener('webglcontextlost', listenerRef.current)
+            }
+            const listener = (e: Event) => {
+              if (!canvas.isConnected) return
               e.preventDefault()
               onLost()
-            })
+            }
+            canvasRef.current = canvas
+            listenerRef.current = listener
+            canvas.addEventListener('webglcontextlost', listener)
           }}
         />
       )}

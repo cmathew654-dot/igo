@@ -32,10 +32,6 @@ const SOURCE_LABEL: Record<string, string> = {
   TYPED: 'Typed',
 }
 
-function cleanWho(name: string) {
-  return name === 'Mock identity adapter' ? 'Identity check service' : name
-}
-
 function cleanWhy(text: string) {
   return text
     .replace('Identity signal returned status TIMEOUT, risk band UNKNOWN.', 'Timed out — manual review required.')
@@ -52,12 +48,20 @@ export function LedgerRail({ ledger, tampered, onVerify, onRestore }: { ledger: 
         <button type="button" className="btn" data-testid="btn-verify" onClick={onVerify}>
           Verify integrity <kbd>V</kbd>
         </button>
-        <button type="button" className="btn btn-quiet" data-testid="btn-tamper" onClick={() => ledger.tamper()}>
-          Simulate tamper
-        </button>
-        <button type="button" className="btn btn-quiet" data-testid="btn-restore" disabled={!tampered} onClick={onRestore}>
-          Restore
-        </button>
+        {tampered && (
+          <button type="button" className="btn btn-quiet" data-testid="btn-restore" onClick={onRestore}>
+            Restore log
+          </button>
+        )}
+        <details className="lin-raw lin-audit-test" data-testid="audit-test-fold">
+          <summary>Test integrity alert</summary>
+          <div className="lin-audit-test-row">
+            <span className="lin-h-meta">Mutates one in-browser entry to confirm FINRA 4511 / SEA 17a-4(f) lock behavior.</span>
+            <button type="button" className="btn btn-quiet" data-testid="btn-tamper" onClick={() => ledger.tamper()}>
+              Simulate tamper
+            </button>
+          </div>
+        </details>
       </div>
       <div className="verdict-slot" aria-live="polite">
         {verdict && (
@@ -66,7 +70,7 @@ export function LedgerRail({ ledger, tampered, onVerify, onRestore }: { ledger: 
             <span>
               {verdict.ok
                 ? `Verified · ${verdict.length} entries · fingerprint ${verdict.head_hash.slice(0, 8)}`
-                : `Tamper detected at entry ${verdict.broken_seq} — release is locked until you restore the log.`}
+                : `Tamper detected at entry ${verdict.broken_seq} — approval is locked until you restore the log.`}
             </span>
           </p>
         )}
@@ -86,7 +90,7 @@ export function LedgerRail({ ledger, tampered, onVerify, onRestore }: { ledger: 
             <span className="l-action">{ACTION_LABEL[e.action] ?? e.action}</span>
             <span className="l-out">{e.outcome === 'APPLIED' ? 'Done' : 'Blocked'}</span>
             <span className="l-meta">
-              {cleanWho(e.actor_name)} · {roleLabel(e.actor_role)} · {e.timestamp_pt}
+              {e.actor_name} · {roleLabel(e.actor_role)} · {e.timestamp_pt}
             </span>
             <span className="l-why">
               {typeof e.detail.rationale_source === 'string' && (

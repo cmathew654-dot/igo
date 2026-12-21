@@ -197,7 +197,7 @@ const STAGE_TEXT: Record<string, string> = {
   INITIAL: 'Initial hold active',
   INTERNAL_EXTENSION: 'Internal review extension',
   AGENCY_EXTENSION: 'Agency-reported extension',
-  RELEASED: 'Released',
+  RELEASED: 'Approved',
 }
 const OB_TEXT: Record<string, string> = {
   NOT_TRIGGERED: 'Starts at hold',
@@ -254,7 +254,7 @@ function memo(ctx: DraftContext): Draft {
     '',
     'Hold',
     `  Status: ${STAGE_TEXT[h.stage] ?? h.stage}` +
-      (s.released ? `; released on ${formatDateInt(addBusinessDays(day0, s.released.sim_bd))}` : ''),
+      (s.released ? `; approved on ${formatDateInt(addBusinessDays(day0, s.released.sim_bd))}` : ''),
     `  Hold placed: ${bdDate(h.placed_bd)}`,
     `  FINRA expiry: ${bdDate(h.finra_expires_bd)}`,
     `  CA expiry: ${bdDate(h.ca_expires_bd)}`,

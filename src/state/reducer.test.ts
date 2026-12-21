@@ -174,7 +174,7 @@ describe('reducer guards', () => {
     const response = await mockAdapter.request(f.signal_request, 'ANOMALY')
     let s = run(c01Hold(), { type: 'SIGNAL_RECEIVED', response })
     expect(posture(f, s)).toBe('HOLD')
-    s = run(s, as('OPS_ANALYST'), { type: 'CLEAR_GATE', gate_id: 'callback_pre_change_phone', rationale: R }, { type: 'CLEAR_GATE', gate_id: 'tc_disposition', rationale: R })
+    s = run(s, as('OPS_ANALYST'), { type: 'CLEAR_GATE', gate_id: 'callback_pre_change_phone', rationale: R })
     s = run(s, { type: 'CLEAR_GATE', gate_id: 'principal_review_memo', rationale: R })
     expect(s.last_denial?.reason).toBe('ROLE_NOT_AUTHORIZED')
     s = run(
@@ -192,6 +192,9 @@ describe('reducer guards', () => {
       s,
       { type: 'NOTIFY_AUTHORIZED_PARTIES', rationale: R },
       { type: 'NOTIFY_TRUSTED_CONTACT', rationale: R },
+      as('OPS_ANALYST'),
+      { type: 'CLEAR_GATE', gate_id: 'tc_disposition', rationale: R },
+      as('CCO_COMPLIANCE'),
       { type: 'LOG_AGENCY_REPORT', agency: 'APS', rationale: R },
       { type: 'LOG_AGENCY_REPORT', agency: 'LAW_ENFORCEMENT', rationale: R },
       { type: 'LOG_AGENCY_REPORT', agency: 'DFPI', rationale: R },
@@ -320,5 +323,67 @@ describe('deskState', () => {
     const released = run(clean, { type: 'CLEAR_GATE', gate_id: 'escrow_callback', rationale: R }, as('REGISTERED_PRINCIPAL_24'), { type: 'APPROVE_RELEASE', rationale: R })
     expect(released.released).not.toBeNull()
     expect(deskState(f, released)).toBe('CLEARED_APPROVED')
+  })
+})
+
+describe('closed-case, expiry, and TC-gate invariants', () => {
+  it('denies PLACE_HOLD after REJECT_REQUEST', () => {
+    const s = run(
+      initialState('C01', { role: 'REGISTERED_PRINCIPAL_24' }),
+      { type: 'REJECT_REQUEST', rationale: 'Unverified third-party request; rejecting wire pending visit.' },
+      { type: 'PLACE_HOLD', rationale: R },
+    )
+    expect(s.hold.stage).toBe('NONE')
+    expect(s.last_denial?.reason).toBe('ALREADY_DONE')
+  })
+
+  it('denies NOTIFY_* after APPROVE_RELEASE or REJECT_REQUEST', async () => {
+    const rejected = run(
+      initialState('C01', { role: 'REGISTERED_PRINCIPAL_24' }),
+      { type: 'REJECT_REQUEST', rationale: 'Unverified third-party request; rejecting wire pending visit.' },
+      { type: 'NOTIFY_TRUSTED_CONTACT', rationale: R },
+    )
+    expect(rejected.tc.status).toBe('PENDING')
+    expect(rejected.last_denial?.reason).toBe('ALREADY_DONE')
+
+    const clean = run(initialState('C04'), { type: 'SIGNAL_RECEIVED', response: await mockAdapter.request(CASES.C04.signal_request, 'CLEAN') })
+    const approved = run(
+      clean,
+      { type: 'CLEAR_GATE', gate_id: 'escrow_callback', rationale: R },
+      as('REGISTERED_PRINCIPAL_24'),
+      { type: 'APPROVE_RELEASE', rationale: R },
+      { type: 'NOTIFY_AUTHORIZED_PARTIES', rationale: R },
+    )
+    expect(approved.last_denial?.reason).toBe('ALREADY_DONE')
+  })
+
+  it('denies +10 bd extension past expires_bd even after CCO escalation', () => {
+    const s = run(
+      initialState('C01', { regime: 'BROKER_DEALER_FINRA', role: 'REGISTERED_PRINCIPAL_24' }),
+      { type: 'PLACE_HOLD', rationale: R },
+      { type: 'SCRUB_TO', bd: 16 },
+      as('CCO_COMPLIANCE'),
+      { type: 'CCO_ESCALATE', rationale: R },
+      as('REGISTERED_PRINCIPAL_24'),
+      { type: 'EXTEND_INTERNAL_REVIEW', rationale: R },
+    )
+    expect(s.hold.stage).toBe('INITIAL')
+    expect(s.last_denial?.reason).toBe('HOLD_EXPIRED_LOCKED')
+  })
+
+  it('denies clearing tc_disposition while TC is PENDING and allows it after NOTIFIED', () => {
+    const denied = run(
+      initialState('C01', { role: 'OPS_ANALYST' }),
+      { type: 'CLEAR_GATE', gate_id: 'tc_disposition', rationale: R },
+    )
+    expect(denied.gates_cleared.tc_disposition).toBeUndefined()
+    expect(denied.last_denial?.reason).toBe('GATES_OPEN')
+
+    const allowed = run(
+      initialState('C01', { role: 'OPS_ANALYST' }),
+      { type: 'NOTIFY_TRUSTED_CONTACT', rationale: R },
+      { type: 'CLEAR_GATE', gate_id: 'tc_disposition', rationale: R },
+    )
+    expect(allowed.gates_cleared.tc_disposition).toBeDefined()
   })
 })

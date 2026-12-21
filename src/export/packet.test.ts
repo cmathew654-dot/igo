@@ -62,7 +62,7 @@ function parseCsv(text: string): string[][] {
 describe('exam packet', () => {
   it('has the truth labels, PT timestamps and root = last entry hash', () => {
     const p = buildExamPacket(input())
-    expect(p.cover.truth_labels).toEqual(['Synthetic Case Fixtures', 'Browser-Local Prototype', 'Mock Identity Signal', 'Zero External Writes'])
+    expect(p.cover.truth_labels).toEqual(['Sample Case Data', 'Browser-Local Prototype', 'Demo Identity Check', 'Zero External Writes'])
     expect(p.cover.product).toContain('IGO')
     expect(p.cover.generated_at_pt).toContain('PT')
     expect(p.ledger_summary.root_sha256).toBe(ledger[ledger.length - 1].entry_hash)

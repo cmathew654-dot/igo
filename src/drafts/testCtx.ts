@@ -143,7 +143,7 @@ export const obligations: Obligation[] = [
   {
     id: 'finra2165_hold_expiry',
     rule_id: 'FINRA_2165',
-    label: 'FINRA hold expires unless extended or released',
+    label: 'FINRA hold expires unless extended or approved',
     anchor: 'HOLD_PLACED',
     unit: 'BUSINESS_DAY',
     due_bd: 15,

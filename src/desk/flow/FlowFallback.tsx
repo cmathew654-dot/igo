@@ -15,8 +15,9 @@ export default function FlowFallback({ graph, filter, selectedId, onSelect, topI
     <div ref={ref} className="flow-stage">
       {box.w > 0 && (
         <svg className="flow-svg" width={box.w} height={box.h} aria-hidden>
-          {lay.links.map(({ link, s, c, t, width }) => {
+          {lay.links.map(({ link, s, c, t, width }, i) => {
             const d = `M${s[0]} ${s[1]} Q${c[0]} ${c[1]} ${t[0]} ${t[1]}`
+            const dur = link.id === 'money' ? '0.9s' : link.id.startsWith('money-') ? '0.78s' : '1.15s'
             return (
               <g
                 key={link.id}
@@ -26,6 +27,18 @@ export default function FlowFallback({ graph, filter, selectedId, onSelect, topI
               >
                 {link.id === selectedId && <path d={d} fill="none" stroke={RING_HEX} strokeWidth={width + 6} />}
                 <path d={d} fill="none" stroke={TONE_HEX[link.tone]} strokeWidth={width} strokeOpacity={dim(link.id)} />
+                <path
+                  className="flow-beam"
+                  d={d}
+                  fill="none"
+                  stroke="#f7f8f8"
+                  strokeWidth={Math.max(1.5, width * 0.4)}
+                  strokeOpacity={0.85}
+                  strokeLinecap="round"
+                  pathLength={100}
+                  strokeDasharray="10 90"
+                  style={{ animationDuration: dur, animationDelay: `${-(i * 0.19)}s` }}
+                />
                 <path d={d} fill="none" stroke="transparent" strokeWidth={Math.max(width, 14)} />
               </g>
             )

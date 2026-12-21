@@ -1,23 +1,6 @@
-import { useState, type CSSProperties } from 'react'
+import { useState } from 'react'
 import type { CaseState, RationaleSource, ReviewerAction } from '../types'
-import { checkSteps, KEY_ACTIONS, MIN_REASON, RULE_SHORT, type CellAction, type CellState, type MatrixCell } from './model'
-
-const STATE_LABEL: Record<CellState, string> = {
-  BLOCKED: 'Blocked',
-  DUE: 'Due',
-  AVAILABLE: 'Available',
-  NOT_STARTED: 'Not started',
-  CLEARED: 'Done',
-  SUPPRESSED: 'Withheld',
-  EXEMPT: 'Exempt',
-  'N/A_REGIME': 'N/A',
-}
-const META_RULE_LABEL: Record<string, string> = {
-  GATE: 'Release check',
-  SIGNAL: 'Identity check',
-  CHAIN: 'Audit log',
-  RELEASE: 'Approval',
-}
+import { checkSteps, KEY_ACTIONS, MIN_REASON, type CellAction } from './model'
 import './desk.css'
 
 /** One cell action: reason field, the rule's dry-run, Use suggestion. `label` only renames the button; testids keep the action's own label. */
@@ -39,7 +22,7 @@ export function ActionRow({ a, state, onAction, label, className }: { a: CellAct
         <span className="desk-reason-k">{key ? 'Your reason (required)' : 'Reason'}</span>
         <textarea
           value={text}
-          rows={2}
+          rows={4}
           placeholder={key ? suggestion : undefined}
           onChange={(e) => setText(e.target.value)}
           data-testid={`reason-${a.label}`}
@@ -87,50 +70,5 @@ export function ActionRow({ a, state, onAction, label, className }: { a: CellAct
         )}
       </div>
     </div>
-  )
-}
-
-export function DetailBar(props: { col: number; cell: MatrixCell; state: CaseState; onAction: (steps: ReviewerAction[]) => void; onClose: () => void }) {
-  const c = props.cell
-  return (
-    <section
-      className="desk-detail"
-      data-testid="detail-bar"
-      data-state={c.state}
-      aria-label={`Detail: ${c.label}`}
-      style={{ '--col': props.col } as CSSProperties}
-    >
-      <header className="desk-detail-head">
-        <span className="desk-cell-state">{STATE_LABEL[c.state]}</span>
-        <h3>{c.label}</h3>
-        <button type="button" className="btn btn-quiet btn-icon" onClick={props.onClose} aria-label="Close detail">
-          Close
-        </button>
-      </header>
-      <dl className="desk-detail-grid">
-        <dt>Rule</dt>
-        <dd>{META_RULE_LABEL[c.rule_id] ?? RULE_SHORT[c.rule_id as keyof typeof RULE_SHORT] ?? c.rule_id}</dd>
-        <dt>Why it applies</dt>
-        <dd>{c.why}</dd>
-        <dt>Citation</dt>
-        <dd>{c.citation}</dd>
-        <dt>What to do</dt>
-        <dd>{c.required}</dd>
-        <dt>Details</dt>
-        <dd>
-          <details className="lin-raw">
-            <summary>Technical record (JSON)</summary>
-            <pre className="desk-json" tabIndex={0}>{JSON.stringify(c.slice, null, 2)}</pre>
-          </details>
-        </dd>
-      </dl>
-      {c.actions.length > 0 && (
-        <div className="desk-actions">
-          {c.actions.map((a) => (
-            <ActionRow key={`${props.state.case_id}-${c.id}-${a.label}`} a={a} state={props.state} onAction={props.onAction} />
-          ))}
-        </div>
-      )}
-    </section>
   )
 }

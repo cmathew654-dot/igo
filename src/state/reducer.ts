@@ -123,6 +123,11 @@ function detailOf(a: StampedAction): LedgerDraft['detail'] {
 type Result = { deny: DenialReason; message: string } | { next: CaseState }
 const deny = (reason: DenialReason, message: string): Result => ({ deny: reason, message })
 
+const CLOSED_DENY = (s: CaseState) =>
+  s.rejected !== null || s.released !== null
+    ? deny('ALREADY_DONE', 'This request is closed (approved or rejected); no further hold actions.')
+    : null
+
 function review(s: CaseState, a: ReviewerAction): Result {
   const f = CASES[s.case_id]
   const rank = RANK[s.role]
@@ -140,12 +145,15 @@ function review(s: CaseState, a: ReviewerAction): Result {
       const g = f.gates.find((x) => x.id === a.gate_id)
       if (!g || s.gates_cleared[a.gate_id]) return deny('ALREADY_DONE', g ? `${g.label} is already cleared.` : `Unknown gate ${a.gate_id}.`)
       if (rank < RANK[g.min_role]) return deny('ROLE_NOT_AUTHORIZED', `${g.label} needs a higher role than ${s.role}.`)
+      if (a.gate_id === 'tc_disposition' && f.trusted_contact && s.tc.status === 'PENDING')
+        return deny('GATES_OPEN', 'Notify the Trusted Contact or record a suppression first.')
       const entry = { by: s.role, sim_bd: s.scrub_bd, ...(a.note ? { note: a.note } : {}) }
       return { next: { ...s, gates_cleared: { ...s.gates_cleared, [g.id]: entry } } }
     }
 
     case 'PLACE_HOLD':
       if (!principal) return needPrincipal()
+      if (CLOSED_DENY(s)) return CLOSED_DENY(s)!
       if (cls === 'ADULT_65_PLUS_INFO_ONLY') return deny('RULE_NOT_APPLICABLE', 'No exploitation is suspected, so there is no basis for a hold.')
       if (s.hold.stage !== 'NONE') return deny('HOLD_ALREADY_PLACED', 'A hold is already in place on this request.')
       return { next: withClocks({ ...s, hold: { ...s.hold, stage: 'INITIAL', placed_bd: s.scrub_bd, basis: applicableRules(f, s.regime) } }) }
@@ -154,12 +162,14 @@ function review(s: CaseState, a: ReviewerAction): Result {
     case 'EXTEND_AGENCY_REPORTED': {
       const internal = a.type === 'EXTEND_INTERNAL_REVIEW'
       if (!principal) return needPrincipal()
+      if (CLOSED_DENY(s)) return CLOSED_DENY(s)!
       if (!active) return deny('NO_ACTIVE_HOLD', 'There is no active hold to extend.')
       if (!rails.finra) return deny('REGIME_FORBIDS_SELF_EXTENSION', 'California § 15630.2 allows no firm self-extension; only APS, law enforcement, the DFPI or a court can extend the delay.')
       if (cls !== 'SPECIFIED_ADULT_EXPLOITATION_HOLD') return deny('RULE_NOT_APPLICABLE', 'FINRA 2165 extensions apply only to a Specified Adult hold.')
       if (s.hold.stage === 'AGENCY_EXTENSION') return deny('MAX_HOLD_EXCEEDED', `FINRA 2165 self-extensions stop at ${P2165.max_total_bd} business days.`)
       if (s.hold.stage !== (internal ? 'INITIAL' : 'INTERNAL_EXTENSION'))
         return deny('EXTENSION_SEQUENCE_INVALID', internal ? 'The internal-review extension follows the initial hold only.' : 'The agency-reported extension follows the internal-review extension only.')
+      if (s.hold.expires_bd !== null && s.scrub_bd > s.hold.expires_bd) return deny('HOLD_EXPIRED_LOCKED', 'The hold has already expired; it cannot be extended.')
       if (isExpiredLocked(s)) return deny('HOLD_EXPIRED_LOCKED', 'The hold has already expired; escalate to the CCO.')
       if (!internal && s.agency_reports.length === 0) return deny('AGENCY_REPORT_REQUIRED', `Log a report to a state regulator, agency or court before the ${P2165.agency_reported_ext_bd} business-day extension.`)
       const total = P2165.initial_hold_bd + P2165.internal_review_ext_bd + (internal ? 0 : P2165.agency_reported_ext_bd)
@@ -169,25 +179,30 @@ function review(s: CaseState, a: ReviewerAction): Result {
 
     case 'LOG_CA_AGENCY_EXTENSION_REQUEST':
       if (!principal) return needPrincipal()
+      if (CLOSED_DENY(s)) return CLOSED_DENY(s)!
       if (!rails.ca) return deny('RULE_NOT_APPLICABLE', 'The California delay rules do not apply in this regime.')
       if (!active) return deny('NO_ACTIVE_HOLD', 'There is no active delay for an agency to extend.')
       if (s.ca_extension_requested_by !== null) return deny('ALREADY_DONE', 'An agency extension request is already logged.')
+      if (s.hold.expires_bd !== null && s.scrub_bd > s.hold.expires_bd) return deny('HOLD_EXPIRED_LOCKED', 'The hold has already expired; it cannot be extended.')
       if (isExpiredLocked(s)) return deny('HOLD_EXPIRED_LOCKED', 'The delay has already expired; escalate to the CCO.')
       return { next: withClocks({ ...s, ca_extension_requested_by: a.agency }) }
 
     case 'SUPPRESS_TC_NOTICE':
+      if (!principal) return deny('ROLE_NOT_AUTHORIZED', 'Only a registered principal or the CCO may suppress the Trusted Contact notice.')
+      if (CLOSED_DENY(s)) return CLOSED_DENY(s)!
       if (!f.trusted_contact) return deny('RULE_NOT_APPLICABLE', 'No Trusted Contact is on file.')
       if (s.tc.status !== 'PENDING') return deny('ALREADY_DONE', 'The Trusted Contact notice is already resolved.')
-      if (!principal) return deny('ROLE_NOT_AUTHORIZED', 'Only a registered principal or the CCO may suppress the Trusted Contact notice.')
       if (a.rationale.trim().length < MIN_RATIONALE_CHARS) return deny('RATIONALE_TOO_SHORT', `Write a rationale of at least ${MIN_RATIONALE_CHARS} characters (firm WSP).`)
       return { next: { ...s, tc: { status: 'SUPPRESSED', rationale: a.rationale.trim(), by: s.role, sim_bd: s.scrub_bd } } }
 
     case 'NOTIFY_TRUSTED_CONTACT':
+      if (CLOSED_DENY(s)) return CLOSED_DENY(s)!
       if (!f.trusted_contact) return deny('RULE_NOT_APPLICABLE', 'No Trusted Contact is on file.')
       if (s.tc.status !== 'PENDING') return deny('ALREADY_DONE', s.tc.status === 'SUPPRESSED' ? 'The Trusted Contact notice was suppressed.' : 'The Trusted Contact was already notified.')
       return { next: { ...s, tc: { status: 'NOTIFIED', rationale: null, by: s.role, sim_bd: s.scrub_bd } } }
 
     case 'NOTIFY_AUTHORIZED_PARTIES':
+      if (CLOSED_DENY(s)) return CLOSED_DENY(s)!
       if (s.hold.stage === 'NONE') return deny('NO_ACTIVE_HOLD', 'Place a hold before notifying authorized parties.')
       if (s.parties_notified_bd !== null) return deny('ALREADY_DONE', 'Authorized parties were already notified.')
       return { next: { ...s, parties_notified_bd: s.scrub_bd } }

@@ -1,12 +1,13 @@
 import { expect, test } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
-import { OUT, loadRow, openLinear, scrubTo, shot, watch } from './helpers'
+import { OUT, loadRow, openLinear, shot, watch } from './helpers'
 
 let w: ReturnType<typeof watch>
 test.beforeEach(async ({ page }) => {
   w = watch(page)
   await openLinear(page)
-  await expect(page.getByTestId('check-signal')).not.toHaveAttribute('data-state', 'DUE')
+  // Default landing is top-level Dashboard; assert it renders cleanly before tests drill into cases
+  await expect(page.getByTestId('dashboard')).toBeVisible()
 })
 test.afterEach(() => {
   expect(w.errors, 'console + page errors').toEqual([])
@@ -15,8 +16,15 @@ test.afterEach(() => {
 
 const ledgerRows = (page: import('@playwright/test').Page) => page.locator('[data-testid^="ledger-row-"]')
 
-test('linear default: calm Overview, honest sidebar severities, no duplicate rail actions', async ({ page }) => {
+test('linear default: top-level Dashboard with live KPIs, NYSE calendar, alerts & C01 drilldown', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('data-mode', 'linear')
+  await expect(page.getByTestId('nav-dashboard')).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByTestId('kpi-exposure')).toContainText('$2.56M')
+  await expect(page.getByTestId('dash-calendar')).toContainText('Christmas')
+  await expect(page.getByTestId('dash-alerts')).toContainText('C01')
+  await expect(page.getByTestId('triage-C01')).toBeVisible()
+
+  await page.getByTestId('triage-C01').click()
   await expect(page.getByTestId('tab-overview')).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByTestId('verdict')).toHaveText('Hold $185,000 wire pending review.')
   await expect(page.getByTestId('summary')).toContainText('Arthur Halstead (78, CA)')
@@ -47,21 +55,22 @@ test('linear default: calm Overview, honest sidebar severities, no duplicate rai
     await expect(page.locator(sel), sel).toHaveCount(0)
 })
 
-test('M toggles to Cockpit and back without losing the audit log, the preview day or the case', async ({ page }, info) => {
+test('Cockpit removed: M does nothing; Activity tamper & Flow tab work cleanly', async ({ page }, info) => {
   await loadRow(page, 'C01')
   await page.getByTestId('tab-activity').click()
   await expect(ledgerRows(page).first()).toContainText('Case opened')
   await expect(ledgerRows(page).nth(1)).toContainText('Identity check completed')
+  await page.getByTestId('audit-test-fold').locator('summary').click()
   await page.getByTestId('btn-tamper').click()
   await expect(page.getByTestId('chain-verdict')).toHaveAttribute('data-ok', 'false')
   const n = await ledgerRows(page).count()
   expect(n).toBeGreaterThan(0)
 
   await page.getByTestId('tab-overview').click()
-  await scrubTo(page, 16)
+  await expect(page.getByTestId('scrubber')).toHaveCount(0)
+  await expect(page.getByTestId('demo-date-fold')).toHaveCount(0)
   await page.getByTestId('tab-flow').click()
   await expect(page.getByTestId('flow-panel')).toHaveAttribute('data-renderer', /^(webgl|svg)$/)
-  // Flow tab has NO duplicate scatter chart, NO date slider, NO signal switch (#7)
   await expect(page.getByTestId('outlier-scatter')).toHaveCount(0)
   await expect(page.getByTestId('scrubber')).toHaveCount(0)
   await expect(page.getByTestId('adapter-OFFLINE')).toHaveCount(0)
@@ -70,15 +79,8 @@ test('M toggles to Cockpit and back without losing the audit log, the preview da
 
   await page.locator('body').click({ position: { x: 2, y: 2 } })
   await page.keyboard.press('m')
-  await expect(page.getByTestId('header')).toBeVisible()
-  await expect(page).toHaveURL(/mode=cockpit/)
-  await expect(page.getByTestId('sim-day')).toHaveText('Day 16')
-  await expect(ledgerRows(page)).toHaveCount(n)
-  await expect(page.getByTestId('chain-verdict')).toHaveAttribute('data-ok', 'false')
-
-  await page.getByTestId('mode-linear').click()
   await expect(page.getByTestId('linear-shell')).toBeVisible()
-  await expect(page).toHaveURL(/mode=linear/)
+  await expect(page.getByTestId('header')).toHaveCount(0)
   await page.getByTestId('tab-overview').click()
   await expect(page.getByTestId('chip-ledger')).toContainText('tampered')
   await page.getByTestId('tab-activity').click()
@@ -112,15 +114,16 @@ test('keyboard: J/K step cases, ArrowDown stays scoped to sidebar, Ctrl+K palett
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('palette')).toHaveCount(0)
 
-  // Reset via command palette asks for confirmation (P1-2/P1-3)
+  // Reset via command palette asks for confirmation (P1-2/P1-3); no performative date slider on C04
   await page.getByTestId('tab-overview').click()
-  await scrubTo(page, 16)
+  await expect(page.getByTestId('demo-date-fold')).toHaveCount(0)
+  await expect(page.getByTestId('scrubber')).toHaveCount(0)
   page.once('dialog', (d) => d.accept())
   await page.keyboard.press('Control+k')
   await page.getByTestId('palette-input').fill('reset desk')
   await page.keyboard.press('Enter')
-  await page.getByTestId('demo-date-fold').locator('summary').click()
-  await expect(page.getByTestId('sim-day')).toHaveText('Day 0')
+  await expect(page.getByTestId('case-row-C01')).toHaveAttribute('aria-current', 'true')
+  await expect(page.getByTestId('demo-date-fold')).toHaveCount(0)
 })
 
 type Page = import('@playwright/test').Page
@@ -143,6 +146,7 @@ async function sidebar(page: Page, testid: string) {
 }
 
 test('C01 Overview: diff clarity, single unchanged fold, earliest-clock-binds cap, cross-account structuring', async ({ page }, info) => {
+  await loadRow(page, 'C01')
   await expect(page.getByTestId('diff').locator('tbody tr')).toHaveCount(4)
   await expect(page.locator('#ov-diff-h')).toContainText('4 changes')
   await expect(page.locator('.lin-unchanged')).toHaveCount(1)
@@ -166,6 +170,7 @@ test('C01 Overview: diff clarity, single unchanged fold, earliest-clock-binds ca
 })
 
 test('deadlines: Place Hold adds statutory notices & CCO row; exact count parity; Dual CA cap', async ({ page }, info) => {
+  await loadRow(page, 'C01')
   await sidebar(page, 'role-REGISTERED_PRINCIPAL_24')
   await page.getByTestId('clock-finra2165_hold_expiry').click()
   await reason(page, 'Place hold').fill('New Wyoming LLC payee, contact details changed this week; nephew pushing.')
@@ -186,7 +191,8 @@ test('deadlines: Place Hold adds statutory notices & CCO row; exact count parity
   await page.getByTestId('clock-ext-internal').click()
   await page.getByTestId('use-suggestion-+10 bd').click()
   await act(page, '+10 bd').click()
-  await scrubTo(page, 16)
+  await page.getByTestId('jump-bd-26').click()
+  await expect(page.getByTestId('sim-day')).toHaveText('Day 26')
   await shot(page, info, 'linear-clock')
 
   await sidebar(page, 'regime-STANDALONE_RIA_CA')
@@ -197,6 +203,7 @@ test('deadlines: Place Hold adds statutory notices & CCO row; exact count parity
 })
 
 test('Rules tab: ONLY active case rules (never other clients), follows regime and acknowledge', async ({ page }, info) => {
+  await loadRow(page, 'C01')
   await page.getByTestId('tab-rules').click()
   const panel = page.getByTestId('case-rules')
   await expect(panel).toContainText('Rules for Arthur Halstead')
@@ -229,7 +236,9 @@ test('Drafts tab: hides inapplicable tabs on C04 (#11)', async ({ page }, info) 
 })
 
 test('Activity tamper shows error chip on Overview; Restore and Verify clear it', async ({ page }, info) => {
+  await loadRow(page, 'C01')
   await page.getByTestId('tab-activity').click()
+  await page.getByTestId('audit-test-fold').locator('summary').click()
   await page.getByTestId('btn-tamper').click()
   await expect(page.getByTestId('chain-verdict')).toHaveAttribute('data-ok', 'false')
   await page.getByTestId('tab-overview').click()
@@ -270,6 +279,11 @@ test('C04 clears through the checklist with the right roles; Approve Wire turns 
   await expect(page.getByTestId('check-signal')).toHaveAttribute('data-state', 'CLEARED')
 
   await page.getByTestId('check-gate-escrow_callback').getByRole('button').click()
+  await expect(act(page, 'Log Callback')).toBeDisabled()
+  for (const id of ['dir-lookup', 'wire-match', 'crm-match', 'no-delta']) {
+    await page.getByTestId(`gchk-${id}`).locator('..').click()
+  }
+  await expect(act(page, 'Log Callback')).toBeEnabled()
   await act(page, 'Log Callback').click()
   await expect(page.getByTestId('approve-bar')).toHaveAttribute('data-status', 'ready')
   await sidebar(page, 'role-REGISTERED_PRINCIPAL_24')
@@ -286,6 +300,7 @@ test('C04 clears through the checklist with the right roles; Approve Wire turns 
 })
 
 test('C01 Reject flow records exception cleanly with 20-char reason (P1-8)', async ({ page }) => {
+  await loadRow(page, 'C01')
   await sidebar(page, 'role-REGISTERED_PRINCIPAL_24')
   await page.getByTestId('btn-reject-open').click()
   await page.getByTestId('reason-Reject').fill('Client unverified; rejecting wire request pending in-person branch visit.')
@@ -293,13 +308,34 @@ test('C01 Reject flow records exception cleanly with 20-char reason (P1-8)', asy
   await expect(page.getByTestId('approve-bar')).toHaveAttribute('data-status', 'rejected')
   await expect(page.getByTestId('verdict')).toContainText('Rejected')
   await expect(page.getByTestId('case-row-C01')).toContainText('Rejected')
+  await expect(page.getByTestId('clock-finra2165_hold_expiry')).toHaveCount(0)
+  await expect(page.locator('section[aria-labelledby="ov-deadlines-h"]')).toContainText('No hold clock is running')
 })
 
-test('Signals C01 scatter + C02 estate note & no empty chart (#8)', async ({ page }, info) => {
+test('Insert check summary alone does not unlock Suppress TC', async ({ page }) => {
+  await loadRow(page, 'C01')
+  await sidebar(page, 'role-REGISTERED_PRINCIPAL_24')
+  await page.getByTestId('clock-finra2165_hold_expiry').click()
+  await reason(page, 'Place hold').fill('New Wyoming LLC payee, contact details changed this week; nephew pushing.')
+  await act(page, 'Place hold').click()
+
+  await page.getByTestId('check-finra2165_notify_tc').getByRole('button').click()
+  for (const id of ['tc-check', 'tc-sent', 'tc-log']) {
+    await page.getByTestId(`gchk-${id}`).locator('..').click()
+  }
+  await page.getByTestId('check-finra2165_notify_tc').locator('.lin-gchk-insert').click()
+  await expect(act(page, 'Suppress TC')).toBeDisabled()
+  await page.getByTestId('reason-Notify TC').fill('Sister Margaret may be involved per nephew call notes. ')
+  await expect(act(page, 'Suppress TC')).toBeEnabled()
+})
+
+test('Signals C01 zero-fabrication comparison + C02 estate note & no empty chart (#8)', async ({ page }, info) => {
+  await loadRow(page, 'C01')
   await page.getByTestId('tab-signals').click()
-  await expect(page.getByTestId('outlier-scatter').locator('svg')).toHaveCount(1)
+  await expect(page.getByTestId('outlier-scatter').locator('.lin-cmp-row')).toHaveCount(2)
   await page.getByTestId('structuring-toggle-scatter').click()
-  await expect(page.getByTestId('outlier-scatter')).toHaveAttribute('data-splits', '3')
+  await expect(page.getByTestId('outlier-scatter').locator('.lin-cmp-row')).toHaveCount(7)
+  await expect(page.getByTestId('outlier-scatter')).toContainText('$324,700')
   await shot(page, info, 'linear-signals-scatter-splits')
 
   await loadRow(page, 'C02')

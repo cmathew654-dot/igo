@@ -16,16 +16,15 @@ const probe = (family) => {
   const loaded = (w) => [...document.fonts].some((f) => f.family.replace(/["']/g, '') === family && String(f.weight) === w && f.status === 'loaded')
   const tick = () => {
     const t = performance.now() - t0
-    const wm = [...document.querySelectorAll('.wm')]
+    const wm = [...document.querySelectorAll('.intro-wm')]
     const visible = wm.some((el) => {
       const r = el.getBoundingClientRect()
       return r.width > 0 && getComputedStyle(el).visibility === 'visible' && Number(getComputedStyle(el.closest('.intro') || el).opacity) > 0
     })
     const bg = document.body ? getComputedStyle(document.body).backgroundColor : getComputedStyle(document.documentElement).backgroundColor
-    const intro = document.querySelector('.intro .wm')
-    // while the intro rests on "IGO", the capitals must not move (no transition into the closed state)
-    const resting = intro && intro.closest('.intro').dataset.phase === 'igo' && getComputedStyle(intro).visibility === 'visible'
-    const tf = resting ? [...intro.querySelectorAll('.wm-word')].map((w) => getComputedStyle(w).transform).join('|') : null
+    const intro = document.querySelector('.intro .intro-wm')
+    const resting = intro && intro.closest('.intro').dataset.stage === '1' && getComputedStyle(intro).visibility === 'visible'
+    const tf = resting ? [...intro.querySelectorAll('.iwm-word')].map((w) => getComputedStyle(w).transform).join('|') : null
     frames.push({ t: Math.round(t), visible, font600: loaded('600'), font400: loaded('400'), bg, tf })
     if (t < 1500) requestAnimationFrame(tick)
   }
@@ -36,7 +35,8 @@ const probe = (family) => {
 const browser = await chromium.launch()
 const server = await preview({ preview: { port: 4319, strictPort: true }, logLevel: 'error' })
 try {
-  for (const [mode, latency] of ['linear', 'cockpit'].flatMap((m) => [[m, 0], [m, 150]])) {
+  for (const latency of [0, 150]) {
+    const mode = 'linear'
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
     const page = await ctx.newPage()
     const cdp = await ctx.newCDPSession(page)
@@ -44,7 +44,7 @@ try {
     await cdp.send('Network.setCacheDisabled', { cacheDisabled: true })
     if (latency) await cdp.send('Network.emulateNetworkConditions', { offline: false, latency, downloadThroughput: 400 * 1024, uploadThroughput: 400 * 1024 })
     await page.addInitScript(probe, FAMILY)
-    await page.goto(`http://localhost:4319/?mode=${mode}`)
+    await page.goto('http://localhost:4319/?intro=1')
     await page.waitForFunction(() => window.__frames && window.__frames.length && window.__frames.at(-1).t >= 1500, null, { timeout: 20000 })
     const frames = await page.evaluate(() => window.__frames)
     // this mode's --ground, normalised to rgb() through a scratch element

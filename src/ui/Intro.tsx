@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Wordmark } from './Wordmark'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { prefersReducedMotion } from './labels'
 
 const KEY = 'igo.intro.seen'
+const VaultIntro = lazy(() => import('./VaultIntro'))
 
-/** Plays once per session; `?intro=0` disables it (e2e + screenshots). */
+/** Plays once per session. `?intro=0` skips (e2e); `?intro=1` forces replay anytime. */
 export function shouldPlayIntro(): boolean {
-  if (new URLSearchParams(window.location.search).get('intro') === '0') return false
+  const q = new URLSearchParams(window.location.search).get('intro')
+  if (q === '0') return false
+  if (q === '1') return true
   try {
     return sessionStorage.getItem(KEY) === null
   } catch {
@@ -14,27 +16,32 @@ export function shouldPlayIntro(): boolean {
   }
 }
 
-type Phase = 'igo' | 'open' | 'lift'
-
-// Beats (ms): rest 0–500 · capitals separate 500–1300 · n / ood / rder 700 each with 120 pauses → 3640
-// · hold 700 → lift 4340 · gone 4940. Matches the --sep/--tail/--gap intro tempo in index.css.
-const OPEN_AT = 500
-const LIFT_AT = 4340
-const DONE_AT = 4940
+// Staggered Vault Aperture beat sheet (ms):
+// 0–1660: outer (+0ms), middle (+360ms), inner (+740ms) rings lock sequentially
+// 950: "I · G · O" capitals arrive staggered (75ms apart)
+// 1640: Emerald detent click + "n" unfolds
+// 1900: "ood" unfolds
+// 2160: "rder" unfolds
+// 2950: Calm hold ends -> graceful lift onto Operations Overview
+// 3450: Unmount + WebGL dispose
+const CAPS_AT = 950
+const TAIL_1_AT = 1640
+const TAIL_2_AT = 1900
+const TAIL_3_AT = 2160
+const LIFT_AT = 2950
+const DONE_AT = 3450
 
 export function Intro({ onDone }: { onDone: (skipped: boolean) => void }) {
-  const [phase, setPhase] = useState<Phase>(prefersReducedMotion() ? 'open' : 'igo')
-  // Timeline starts only once the wordmark face is loaded and shown (see Wordmark onReady).
-  const [ready, setReady] = useState(false)
-  const markReady = useCallback(() => setReady(true), [])
+  const reduced = prefersReducedMotion()
+  const [stage, setStage] = useState(reduced ? 4 : 0)
+  const [lifting, setLifting] = useState(false)
 
   useEffect(() => {
     try {
       sessionStorage.setItem(KEY, '1')
     } catch {
-      /* storage blocked: the intro simply plays again next load */
+      /* storage blocked */
     }
-    // Any key or click skips. Capture phase so the skip key never reaches the workbench shortcuts.
     const skip = (e: Event) => {
       e.stopPropagation()
       e.preventDefault()
@@ -49,19 +56,62 @@ export function Intro({ onDone }: { onDone: (skipped: boolean) => void }) {
   }, [onDone])
 
   useEffect(() => {
-    if (!ready) return
-    const timers = prefersReducedMotion()
-      ? [window.setTimeout(() => onDone(false), 400)]
-      : [window.setTimeout(() => setPhase('open'), OPEN_AT), window.setTimeout(() => setPhase('lift'), LIFT_AT), window.setTimeout(() => onDone(false), DONE_AT)]
+    if (reduced) {
+      const t1 = window.setTimeout(() => setLifting(true), 220)
+      const t2 = window.setTimeout(() => onDone(false), 520)
+      return () => {
+        clearTimeout(t1)
+        clearTimeout(t2)
+      }
+    }
+    const timers = [
+      window.setTimeout(() => setStage(1), CAPS_AT),
+      window.setTimeout(() => setStage(2), TAIL_1_AT),
+      window.setTimeout(() => setStage(3), TAIL_2_AT),
+      window.setTimeout(() => setStage(4), TAIL_3_AT),
+      window.setTimeout(() => setLifting(true), LIFT_AT),
+      window.setTimeout(() => onDone(false), DONE_AT),
+    ]
     return () => timers.forEach(clearTimeout)
-  }, [ready, onDone])
+  }, [reduced, onDone])
+
+  // Expose seek hook for visual frame verification in dev builds only
+  useEffect(() => {
+    if (!import.meta.env.DEV) return
+    ;(window as unknown as { __igoIntroStage?: (n: number, l?: boolean) => void }).__igoIntroStage = (n: number, l = false) => {
+      setStage(n)
+      setLifting(l)
+    }
+    return () => {
+      delete (window as unknown as { __igoIntroStage?: (n: number, l?: boolean) => void }).__igoIntroStage
+    }
+  }, [])
 
   return (
-    <div className="intro" data-phase={phase} data-ready={ready} data-testid="intro" aria-hidden="true">
-      <div className="intro-mark">
-        <Wordmark open={phase !== 'igo'} anchor="center" tempo="intro" className="wm-hero" onReady={markReady} />
-        <span className="intro-bar" />
+    <div className="intro" data-stage={stage} data-phase={lifting ? 'lift' : 'play'} data-testid="intro" aria-hidden="true">
+      {!reduced && (
+        <Suspense fallback={null}>
+          <VaultIntro lifting={lifting} />
+        </Suspense>
+      )}
+      <div className="intro-wm-wrap">
+        <div className="intro-wm" aria-label="In Good Order">
+          <span className="iwm-word">
+            <span className="iwm-cap iwm-c0">I</span>
+            <span className="iwm-tail iwm-t1"><span>n</span></span>
+          </span>
+          <span className="iwm-word">
+            <span className="iwm-cap iwm-c1">G</span>
+            <span className="iwm-tail iwm-t2"><span>ood</span></span>
+          </span>
+          <span className="iwm-word">
+            <span className="iwm-cap iwm-c2">O</span>
+            <span className="iwm-tail iwm-t3"><span>rder</span></span>
+          </span>
+        </div>
+        <span className="intro-rule" />
       </div>
+      <span className="intro-skip">Click anywhere or press any key to skip</span>
     </div>
   )
 }
